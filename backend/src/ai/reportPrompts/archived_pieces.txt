@@ -1,0 +1,3 @@
+
+ ### Patient Trajectory - summarize the supplied patient trajectory fields within discussion
+ ### Status - Restate that patient has reached MMI.  Explain each regional MMI conclusion using 'mmi.supporting_analysis' and the physician's 'mmi.note'.
