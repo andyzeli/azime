@@ -7,8 +7,8 @@ export const caseInjuryDetailsSchema = z
     dateOfInjury: z.iso.date().nullable(),
     dateOfBirth: z.iso.date().nullable(),
     // Printed in the report header.
-    claimNumber: z.string().trim().nullable(),
-    employer: z.string().trim().nullable(),
+    claimNumber: z.string().trim().max(100).nullable(),
+    employer: z.string().trim().max(255).nullable(),
     regions: z.array(regionSchema),
   })
   .strict();

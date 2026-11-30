@@ -37,7 +37,7 @@ export async function documentsReviewedMarkdown(caseId: number): Promise<string>
     } as RecordWithExtraction);
     const title = recordTitle(r);
     const document = tags.length ? `${title} (${tags.join("; ")})` : title;
-    const source = [r.providerName?.trim(), document].filter(Boolean).join(", ");
+    const source = [r.providerName, document].map((v) => markdownText(v ?? "")).filter(Boolean).join(", ");
     return `${formatDate(r.eventDate)}: ${source}`;
   });
   return ["## Addendum: Documents Reviewed", "", ...lines.map((l) => `- ${l}`)].join("\n");
@@ -49,3 +49,8 @@ const formatDate = (date: string | null) => {
   const [y, m, d] = date.split("-");
   return `${Number(m)}/${Number(d)}/${y}`;
 };
+
+// Typed or extracted text as one line of literal Markdown, so a record's name can't
+// add a heading or link to the report.
+export const markdownText = (text: string) =>
+  text.replace(/\s+/g, " ").trim().replace(/[\\`*_[\]<>#|]/g, "\\$&");

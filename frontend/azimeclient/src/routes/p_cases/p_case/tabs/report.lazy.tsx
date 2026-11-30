@@ -368,7 +368,16 @@ function EditableDraft({
       sign.mutate(revision);
     else setSigning(false);
   };
-  const actionError = sign.error ?? reopen.error;
+  // Sign errors show in the bar at the foot, beside the Sign button.
+  const settingsLink = (error: unknown) =>
+    apiErrorMessage(error).includes("Settings") ? (
+      <>
+        {" "}
+        <Link to="/settings" className="font-semibold underline">
+          Open Settings →
+        </Link>
+      </>
+    ) : null;
 
   return (
     <>
@@ -405,17 +414,10 @@ function EditableDraft({
           </button>
         </div>
       ) : null}
-      {actionError ? (
+      {reopen.error ? (
         <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-[12px] text-red-800">
-          {apiErrorMessage(actionError)}
-          {apiErrorMessage(actionError).includes("Settings") ? (
-            <>
-              {" "}
-              <Link to="/settings" className="font-semibold underline">
-                Open Settings →
-              </Link>
-            </>
-          ) : null}
+          {apiErrorMessage(reopen.error)}
+          {settingsLink(reopen.error)}
         </p>
       ) : null}
       <ReportEditor
@@ -429,6 +431,12 @@ function EditableDraft({
         <div className="sticky bottom-0 z-10 flex items-center gap-3 rounded-b-xl border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-6px_16px_rgba(15,23,42,.05)]">
           <SaveStatus status={status} onRetry={retry} />
           <span className="flex-1" />
+          {sign.error ? (
+            <span role="alert" className="text-[11px] font-semibold text-red-700">
+              {apiErrorMessage(sign.error)}
+              {settingsLink(sign.error)}
+            </span>
+          ) : null}
           <button type="button" onClick={() => void preview()} className={linkButton}>
             Preview PDF
           </button>

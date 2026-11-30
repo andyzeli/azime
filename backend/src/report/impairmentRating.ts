@@ -46,7 +46,7 @@ export async function impairmentRatingMarkdown(
       [
         `### ${regionLabel(region)}`,
         ...components,
-        `${regionLabel(region)} regional impairment: **${rating.combined?.wpi ?? 0}% WPI**.`,
+        `${regionLabel(region)} regional impairment: **${pct(rating.combined?.wpi ?? 0)} WPI**.`,
       ].join("\n\n"),
     );
   }
@@ -56,7 +56,7 @@ export async function impairmentRatingMarkdown(
     "## Impairment Rating",
     "Rated according to the AMA Guides to the Evaluation of Permanent Impairment, Sixth Edition, 2025.",
     ...sections,
-    `Whole person impairment: **${whole.percentage ?? 0}% WPI**.` +
+    `Whole person impairment: **${pct(whole.percentage ?? 0)} WPI**.` +
       (excluded.length
         ? ` ${excluded.join(" and ")} ${excluded.length > 1 ? "are" : "is"} not at maximum medical improvement and ${excluded.length > 1 ? "are" : "is"} not rated.`
         : ""),
@@ -64,8 +64,9 @@ export async function impairmentRatingMarkdown(
 }
 
 export function rowComponent(c: AmaRowComponent, a: AmaAssessment, row: AmaDiagnosticRow): string {
+  const root = c.nerveRoot && row.nerve_roots.length > 1 ? `, ${c.nerveRoot}` : "";
   const side = c.side ? `, ${c.side}` : "";
-  const heading = `**${c.description}${side}** (row ${c.rowId}${c.entryId ? `, class ${c.entryId}` : ""}): ${c.wpi}% WPI.`;
+  const heading = `**${c.description}${root}${side}** (row ${c.rowId}${c.entryId ? `, class ${c.entryId}` : ""}): ${pct(c.wpi!)} WPI.`;
   if (c.zeroReason === "history_not_confirmed")
     return `${heading} The history this diagnosis requires was not confirmed at the examination.`;
   if (c.zeroReason === "no_criteria_met")
@@ -95,6 +96,8 @@ function rowBasis(c: AmaRowComponent, a: AmaAssessment, row: AmaDiagnosticRow): 
       });
     const answer = answers.find((x) => x.questionId === id);
     if (!answer) return [];
+    // A choice names the finding itself.
+    if (typeof answer.answer === "string") return [answerResult(answer)];
     const task = row.examination_tasks.find((t) => t.question_ids.includes(id));
     if (!task)
       return [
@@ -102,9 +105,10 @@ function rowBasis(c: AmaRowComponent, a: AmaAssessment, row: AmaDiagnosticRow): 
           ? "Nerve root involvement confirmed by imaging, electrodiagnostic testing or surgery"
           : criterionLabel(answer),
       ];
-    // A choice names the finding itself; a test with several yes/no findings (reflexes)
-    // names the one present.
-    if (typeof answer.answer === "string") return [answerResult(answer)];
+    // "Review whether the examination is consistent with …" is met, so it is the finding.
+    const whether = testName(task.prompt).match(/^review whether (.+)$/i);
+    if (whether) return [whether[1]!];
+    // A test with several yes/no findings (reflexes) names the one present.
     const several = task.question_ids.filter((q) => !isDerived(q)).length > 1;
     return [
       `${findingName(task.prompt)}: ${
@@ -118,16 +122,24 @@ function rowBasis(c: AmaRowComponent, a: AmaAssessment, row: AmaDiagnosticRow): 
 }
 
 function tableComponent(c: AmaTableComponent, table: AmaRatingTable): string {
+  const heading = `**${table.description}**: ${pct(c.wpi!)} WPI.`;
+  // A saved class and grade are kept when the history is not confirmed; they are not met.
+  if (c.zeroReason === "history_not_confirmed")
+    return `${heading} The history this diagnosis requires was not confirmed at the examination.`;
   const cls = table.class_options.find((o) => o.value === c.classValue);
   const grade = table.mod_options.options.find((o) => o.id === c.modOptionId);
   const lines = [
     cls && `Class ${cls.value}, ${cls.label}: ${oneLine(cls.instructions)}`,
     grade && `Grade ${grade.id.toUpperCase()}, ${grade.label}`,
   ].filter((l): l is string => !!l);
-  return `**${table.description}** (${table.source_ref.table}): ${c.wpi}% WPI. Criteria met:\n\n${bullets(lines)}`;
+  return `${heading} Criteria met:\n\n${bullets(lines)}`;
 }
 
-const bullets = (lines: string[]) => lines.map((l) => `- ${l}`).join("\n");
+// Same display as the Input view; reportFactCheck accepts it.
+const pct = (n: number) => `${Number(n.toFixed(2))}%`;
+
+const bullets = (lines: string[]) =>
+  lines.map((l) => `- ${l.charAt(0).toUpperCase()}${l.slice(1)}`).join("\n");
 
 const regionLabel = (region: Region) =>
   supportedRegions.find((r) => r.value === region)?.label ?? region;

@@ -182,16 +182,13 @@ export const reportController = {
             error: blockers[0]?.message ?? "The report input is incomplete",
           });
       const row = await createCaseReport(caseId, input);
+      // Built from the case alongside the frozen input, before the slow drafting call,
+      // so the rating printed matches the one the drafter was given.
+      const intro = await reportIntroMarkdown(caseId, input.intro.examinationDate);
+      const rating = await impairmentRatingMarkdown(caseId, input);
+      const documents = await documentsReviewedMarkdown(caseId);
       const { report, source } = await makeReportDraft(input);
-      // The opening, impairment rating and documents list are built from the case, around the draft.
-      const markdown = [
-        await reportIntroMarkdown(caseId, input.intro),
-        report,
-        await impairmentRatingMarkdown(caseId, input),
-        await documentsReviewedMarkdown(caseId),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      const markdown = [intro, report, rating, documents].filter(Boolean).join("\n\n");
       return reply.send(await saveCaseReportDraft(row.id, markdown, source));
     } catch (error) {
       if (error instanceof MissingPrerequisiteError)
