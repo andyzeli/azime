@@ -41,6 +41,9 @@ export const amaRowComponentSchema = z.object({
   nerveRoot: amaNerveRootSchema.nullable(),
   side: z.enum(["left", "right"]).nullable(),
   entryId: z.string().nullable(),
+  // Every question whose answer satisfies the selected entry's criteria (all of them,
+  // not just enough to meet it); the report prints these as the rating's basis.
+  criteriaMet: z.array(z.string()),
   unresolvedQuestionIds: z.array(z.string()),
 });
 export type AmaRowComponent = z.infer<typeof amaRowComponentSchema>;

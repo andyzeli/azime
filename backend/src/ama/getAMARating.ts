@@ -57,6 +57,20 @@ export function evaluateAmaRule(
   };
 }
 
+// The questions behind a met rule: every met condition, including any beyond what an
+// "any" or "at least" needed.
+export function metCriteria(rule: AmaRule, answers: AmaAssessment["answers"]): string[] {
+  if ("field" in rule) return answers[rule.field] === rule.equals ? [rule.field] : [];
+  const children = "all" in rule ? rule.all : "any" in rule ? rule.any : rule.of;
+  return [
+    ...new Set(
+      children.flatMap((child) =>
+        evaluateAmaRule(child, answers).status === "met" ? metCriteria(child, answers) : [],
+      ),
+    ),
+  ];
+}
+
 // Only supported diagnoses are rated. Their findings are evaluated once the AMA history
 // is confirmed at the visit; a "no" rates 0% without them; an unasked question leaves
 // the component pending.
@@ -138,6 +152,7 @@ export function evaluateAmaAssessment(
     nerveRoot: assessment.nerveRoot,
     side: assessment.side,
     entryId: null,
+    criteriaMet: [],
     unresolvedQuestionIds: [],
   };
   if (e.status !== "eligible") return result;
@@ -162,6 +177,7 @@ export function evaluateAmaAssessment(
       ...result,
       status: "rated",
       entryId: entry.entry_id,
+      criteriaMet: metCriteria(entry.criteria, assessment.answers),
       wpi: entry.impairment.value,
     };
   }

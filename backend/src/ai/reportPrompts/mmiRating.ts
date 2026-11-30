@@ -50,6 +50,7 @@ Consult these sections to answer referral questions about prior treatment and it
 - For causation, 'caused' means the injury caused the diagnosis; 'aggravated' means a pre-existing condition was aggravated by the injury, temporarily or permanently; 'preexisting_not_aggravated' means a pre-existing condition the injury did not aggravate; 'not_related' means unrelated to the injury. Referral questions will likely ask about this. 
 - For 'mmi', the supporting_analysis provides the rationale for the mmi decision, along with 'mmi.note' (physician's additional explanation or requests)
 - 'impairment.wpi' supplies the regional whole-person impairment rating.
+- An Impairment Rating section is added after the report, listing each AMA row and class with every criterion met. State the rating and refer to that section ("see Impairment Rating"); do not list or summarize the findings that support it.
 The three trajectory fields contain analysis of subjective, objective, and functional change through the examination. 
 
 The case-wide conclusions follow the regional discussions. 

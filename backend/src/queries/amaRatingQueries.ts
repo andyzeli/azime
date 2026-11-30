@@ -18,6 +18,11 @@ export async function getAmaRegionRating(
   caseId: number,
   region: Region
 ): Promise<AmaRegionRatingResponse> {
+  return (await rateAmaRegion(caseId, region)).rating;
+}
+
+// The rating with the assessments, rows and tables it was computed from.
+export async function rateAmaRegion(caseId: number, region: Region) {
   const visit = await getVisitDocumentation(caseId);
   if (!visit) throw new MissingPrerequisiteError("Save the visit first");
   const { amaHistory, amaAssessments, amaTableSelections } = visit.documentation;
@@ -46,10 +51,8 @@ export async function getAmaRegionRating(
         .where(inArray(AmaRatingTables.tableId, selections.map((s) => s.tableId)))
     : [];
 
-  const rating = getAMARating(region, {
-    diagnoses: list.diagnoses,
-    amaHistory,
-    assessments: amaAssessments,
+  const sources = {
+    assessments: amaAssessments.filter((a) => a.region === region),
     rows: rows.map(toAmaDiagnosticRow),
     selections,
     tables: tables.map((t) =>
@@ -63,7 +66,11 @@ export async function getAmaRegionRating(
         results: t.results,
       } satisfies AmaRatingTable)
     ),
+  };
+  const rating = getAMARating(region, {
+    diagnoses: list.diagnoses,
+    amaHistory,
+    ...sources,
   });
-
-  return rating;
+  return { rating, ...sources };
 }
