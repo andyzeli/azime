@@ -110,6 +110,8 @@ async function patientFor(tx: Executor, caseId: number) {
       last: PatientCase.patientLastName,
       dateOfBirth: PatientCase.dateOfBirth,
       dateOfInjury: PatientCase.dateOfInjury,
+      claimNumber: PatientCase.claimNumber,
+      employer: PatientCase.employer,
     })
     .from(PatientCase)
     .where(eq(PatientCase.id, caseId));
@@ -117,6 +119,8 @@ async function patientFor(tx: Executor, caseId: number) {
     name: [patient?.first, patient?.last].filter(Boolean).join(" ") || "Unnamed patient",
     dateOfBirth: patient?.dateOfBirth ?? null,
     dateOfInjury: patient?.dateOfInjury ?? null,
+    claimNumber: patient?.claimNumber || null,
+    employer: patient?.employer || null,
   };
 }
 

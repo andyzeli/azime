@@ -6,6 +6,9 @@ export const caseInjuryDetailsSchema = z
     injuryType: z.enum(["specific", "cumulative", "undetermined"]),
     dateOfInjury: z.iso.date().nullable(),
     dateOfBirth: z.iso.date().nullable(),
+    // Printed in the report header.
+    claimNumber: z.string().trim().max(100).nullable(),
+    employer: z.string().trim().max(255).nullable(),
     regions: z.array(regionSchema),
   })
   .strict();

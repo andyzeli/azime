@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { normalizeAmaRegion } from "@azime/contracts";
-import { evaluateAmaRule, getAMARating } from "../dist/ama/getAMARating.js";
+import { evaluateAmaRule, getAMARating, metCriteria } from "../dist/ama/getAMARating.js";
 
 const field = (name) => ({ field: name, equals: true });
 const region = "lumbar_spine";
@@ -41,6 +41,18 @@ test("three-valued rules short-circuit and count compound conditions once", () =
     status: "unresolved", unresolvedQuestionIds: ["a"],
   });
   assert.equal(evaluateAmaRule({ field: "choice", equals: "none" }, { choice: "none" }).status, "met");
+});
+
+test("met criteria list every satisfied condition, not just enough to meet the rule", () => {
+  const rule = { all: [field("cs"), { at_least: 2, of: [field("a"), field("b"), field("c")] }] };
+  assert.deepEqual(metCriteria(rule, { cs: true, a: true, b: true, c: true }), ["cs", "a", "b", "c"]);
+  assert.deepEqual(metCriteria(rule, { cs: true, a: true, b: false, c: true }), ["cs", "a", "c"]);
+  // A met condition inside a group that is not met is not part of the basis.
+  assert.deepEqual(metCriteria({ any: [{ all: [field("a"), field("b")] }, field("c")] }, { a: true, b: false, c: true }), ["c"]);
+  assert.deepEqual(metCriteria({ field: "s", equals: "x" }, { s: "x" }), ["s"]);
+  // The rated component carries its entry's basis; others carry none.
+  assert.deepEqual(rate({ low: true, high: true }).criteriaMet, ["high"]);
+  assert.deepEqual(rate({ low: false, high: false }).criteriaMet, []);
 });
 
 test("higher unresolved entry blocks lower match; select by class/grade, not WPI", () => {

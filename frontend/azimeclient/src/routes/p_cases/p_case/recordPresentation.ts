@@ -1,8 +1,8 @@
 import type { RecordWithParsedSummary } from "../../cases/queries";
 import {
-  getProviderDisciplineLabel,
+  documentTypeLabels,
+  recordTitle,
   type DocumentType,
-  type ProviderDiscipline,
   type StoredExtraction,
 } from "@azime/contracts";
 export type EventKind =
@@ -28,19 +28,18 @@ export type TimelineEvent = {
   summaryMessage: string | null;
 };
 
-const documentTypes: Record<DocumentType, { label: string; kind: EventKind }> =
-  {
-    encounter: { label: "Encounter", kind: "visit" },
-    therapy_note: { label: "Therapy note", kind: "therapy" },
-    imaging_report: { label: "Imaging report", kind: "imaging" },
-    surgery_report: { label: "Surgery report", kind: "surgery" },
-    intervention_report: { label: "Intervention report", kind: "procedure" },
-    incident_report: { label: "Incident report", kind: "incident" },
-    job_description: { label: "Job description", kind: "work" },
-    workstatus: { label: "Work status", kind: "work" },
-    legal_summary: { label: "Legal summary", kind: "document" },
-    generic: { label: "Document", kind: "document" },
-  };
+const documentKinds: Record<DocumentType, EventKind> = {
+  encounter: "visit",
+  therapy_note: "therapy",
+  imaging_report: "imaging",
+  surgery_report: "surgery",
+  intervention_report: "procedure",
+  incident_report: "incident",
+  job_description: "work",
+  workstatus: "work",
+  legal_summary: "document",
+  generic: "document",
+};
 
 const join = (values: string[], separator = "; ") =>
   values
@@ -108,54 +107,21 @@ function extractionLine(record: RecordWithParsedSummary): string {
       return summary.summary;
   }
 }
-function getTitle(
-  documentType: DocumentType,
-  discipline: ProviderDiscipline | null | undefined,
-  name: string | null | undefined,
-  metadata: RecordWithParsedSummary["metadata"]
-): string {
-  const disciplineLabel = discipline
-    ? getProviderDisciplineLabel(discipline)
-    : null;
-  switch (documentType) {
-    case "encounter":
-      return `${disciplineLabel || "Provider"} Visit`;
-    case "therapy_note":
-      return disciplineLabel || "Therapy";
-    case "imaging_report": {
-      const modality = metadata && "modality" in metadata && typeof metadata.modality === "string"
-        ? metadata.modality : "";
-      const region = metadata && "region" in metadata && typeof metadata.region === "string"
-        ? metadata.region : "";
-      return join([modality, region], " ") || name?.trim() || documentTypes[documentType].label;
-    }
-    case "intervention_report":
-      return "Intervention";
-    case "surgery_report":
-      return "Surgery";
-    case "workstatus":
-      return "Work status";
-    default:
-      return name?.trim() || documentTypes[documentType].label;
-  }
-}
-
 export function toTimelineEvent(
   record: RecordWithParsedSummary
 ): TimelineEvent {
-  const type = documentTypes[record.documentType];
   // Extracted strings may contain Markdown; the timeline shows a plain one-line preview.
   const detail = record.parsedSummary
     ? extractionLine(record)
         .replace(/\*\*|__|`/g, "")
         .replace(/^\s*(#+|[-*]|\d+\.)\s+/gm, "")
     : "";
-  const title = getTitle(
-    record.documentType,
-    record.provider?.discipline,
-    record.name,
-    record.metadata
-  );
+  const title = recordTitle({
+    documentType: record.documentType,
+    discipline: record.provider?.discipline,
+    name: record.name,
+    metadata: record.metadata,
+  });
   const summaryMessage = record.summaryParseError
     ? "Extraction could not be displayed: the stored summary does not match the current schema."
     : record.parsedSummary
@@ -174,9 +140,9 @@ export function toTimelineEvent(
   return {
     id: String(record.id),
     recordId: record.id,
-    kind: isInjection ? "injection" : type.kind,
+    kind: isInjection ? "injection" : documentKinds[record.documentType],
     date: record.eventDate,
-    name: title || type.label,
+    name: title || documentTypeLabels[record.documentType],
     detail: detail || summaryMessage || "No summary text documented.",
     provider: record.provider?.name ?? "",
     extraction: record.parsedSummary ? (record as ParsedRecord) : null,

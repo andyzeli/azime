@@ -54,19 +54,19 @@ The case-wide 'recommended_work_status' following regional discussions is the ph
 ## REPORT SECTIONS, IN ORDER, AS MARKDOWN WITH '##' HEADINGS:
 
 ## Chief Complaint
-## History of Present Illness.
+## History of Present Illness, including subjective findings. 
 ## Diagnostic Studies - including the physician's personal review of any images discussed in the visit note.
 ## Work Status History - (if present)
 ## Diagnoses - the diagnoses considered and the physician's conclusion on each.
 ## Past medical history, documented medications, social history (only what the input documents; distinguish historical prescriptions from confirmed current use).
-## Examination - subjective, objective and functional findings, including questionnaire results and the examination findings. Summarize questionnaire results and principal limitations rather than every answer, using the instrument's supplied scale. Describe structured examination results at the specificity recorded.
+## Objective Findings - Examination and functional questionnaire results. Summarize questionnaire results and principal limitations rather than every answer, using the instrument's supplied scale. Describe structured examination results at the specificity recorded.
 ## Discussion - per region: 
 A brief, elegant prose of conclusions with the following sub-headings.
  ### Diagnoses & causation - Describe diagnoses and causation (e.g. "it is more likely than not cuased by accident")
 
  ### Plan -  Recommend the care in remaining_maintenance_care and the restrictions in recommended_work_status (if present), Consolidate overlapping treatment entries while preserving their diagnosis-specific reasons and the distinction between exhaustion, contraindication, and a decision not to recommend care.
 
-## Response to Referral Questions - Restate each referral question, then answer it directly in one to three sentences. Point to the relevant Discussion subsection for the reasoning instead of repeating it.
+## Response to Referral Questions - Restate each referral question, then answer it directly in one to three sentences.
 
 * Note - MMI is functionally equivalent to "Permanent and Stationary"
 

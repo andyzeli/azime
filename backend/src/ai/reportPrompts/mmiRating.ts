@@ -17,6 +17,7 @@ State facts as the physician knows them. Do not describe how information was fou
 - Put rationales in your own words; do not reuse the wording of the input's rationales.
 - Give each conclusion and its reasoning in full once. Elsewhere, state the conclusion in a sentence without repeating the reasoning.
 - Do not carry template text, stray headings or broken punctuation over from the visit note or records.
+- No em-dashes
 
 ## Understanding the Input
 
@@ -49,6 +50,7 @@ Consult these sections to answer referral questions about prior treatment and it
 - For causation, 'caused' means the injury caused the diagnosis; 'aggravated' means a pre-existing condition was aggravated by the injury, temporarily or permanently; 'preexisting_not_aggravated' means a pre-existing condition the injury did not aggravate; 'not_related' means unrelated to the injury. Referral questions will likely ask about this. 
 - For 'mmi', the supporting_analysis provides the rationale for the mmi decision, along with 'mmi.note' (physician's additional explanation or requests)
 - 'impairment.wpi' supplies the regional whole-person impairment rating.
+- When any region is rated, an Impairment Rating section is added after the report, listing each AMA row and class with every criterion met. State the rating and refer to that section ("see Impairment Rating"); do not list or summarize the findings that support it.
 The three trajectory fields contain analysis of subjective, objective, and functional change through the examination. 
 
 The case-wide conclusions follow the regional discussions. 
@@ -58,19 +60,19 @@ The case-wide conclusions follow the regional discussions.
 ## REPORT SECTIONS, IN ORDER, AS MARKDOWN WITH '##' HEADINGS:
 
 ## Chief Complaint
-## History of Present Illness.
+## History of Present Illness, including subjective findings.
 ## Diagnostic Studies - including the physician's personal review of any images discussed in the visit note.
 ## Work Status History - (if present)
 ## Diagnoses - the diagnoses considered and the physician's conclusion on each.
 ## Past medical history, documented medications, social history (only what the input documents; distinguish historical prescriptions from confirmed current use).
-## Examination - subjective, objective and functional findings, including questionnaire results and the examination findings. Summarize questionnaire results and principal limitations rather than every answer, using the instrument's supplied scale. Describe structured examination results at the specificity recorded.
+## Objective Findings - Examination and functional questionnaire results. Summarize questionnaire results and principal limitations rather than every answer, using the instrument's supplied scale. Describe structured examination results at the specificity recorded.
 ## Discussion - per region: 
 A brief, elegant prose of conclusions with the following sub-headings:
  ### Diagnoses & causation - Describe diagnoses and causation (e.g. "it is more likely than not cuased by accident")
 
  ### Plan -  Recommend the care in remaining_maintenance_care and the restrictions in recommended_work_status (if present), Consolidate overlapping treatment entries while preserving their diagnosis-specific reasons and the distinction between exhaustion, contraindication, and a decision not to recommend care.
 
-## Response to Referral Questions - Restate each referral question, then answer it directly in one to three sentences. Point to the relevant Discussion subsection for the reasoning instead of repeating it.
+## Response to Referral Questions - Restate each referral question, then answer it directly in one to three sentence.
 
 * Note - MMI is functionally equivalent to "Permanent and Stationary"
 

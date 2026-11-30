@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cake, CalendarDays, Mail, MapPin, Pencil, Zap } from "lucide-react";
+import { Building2, Cake, CalendarDays, Hash, Mail, MapPin, Pencil, Zap } from "lucide-react";
 import { supportedRegions, type CaseInjuryDetails } from "@azime/contracts";
 import { cn } from "@/lib/utils";
 import { caseQueryOptions, updateCaseInjuryDetails } from "../../../queries";
@@ -117,6 +117,8 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
                   injuryType: caseData.injuryType,
                   dateOfInjury: caseData.dateOfInjury,
                   dateOfBirth: caseData.dateOfBirth,
+                  claimNumber: caseData.claimNumber,
+                  employer: caseData.employer,
                   regions: [...caseData.regions],
                 });
               }}
@@ -127,7 +129,7 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
         </div>
 
         {!draft ? (
-          <dl className="grid gap-5 sm:grid-cols-4">
+          <dl className="grid gap-5 sm:grid-cols-3">
             <Detail icon={<Zap className="size-4" />} label="Injury type">
               {injuryTypes.find(({ value }) => value === caseData.injuryType)?.label}
             </Detail>
@@ -144,6 +146,12 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
               ) : (
                 <span className="text-slate-400">Not specified</span>
               )}
+            </Detail>
+            <Detail icon={<Hash className="size-4" />} label="Claim number">
+              {caseData.claimNumber || <span className="text-slate-400">Not specified</span>}
+            </Detail>
+            <Detail icon={<Building2 className="size-4" />} label="Employer">
+              {caseData.employer || <span className="text-slate-400">Not specified</span>}
             </Detail>
             <Detail icon={<MapPin className="size-4" />} label="Body regions">
               {caseData.regions.length ? (
@@ -169,7 +177,7 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
               mutation.mutate(draft);
             }}
           >
-            <fieldset disabled={mutation.isPending} className="grid gap-5 sm:grid-cols-4">
+            <fieldset disabled={mutation.isPending} className="grid gap-5 sm:grid-cols-3">
               <label className="block">
                 <span className="text-sm font-medium text-slate-600">Injury type</span>
                 <select
@@ -208,6 +216,26 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
                   value={draft.dateOfBirth ?? ""}
                   onChange={(event) =>
                     setDraft({ ...draft, dateOfBirth: event.target.value || null })
+                  }
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-600">Claim number</span>
+                <input
+                  className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={draft.claimNumber ?? ""}
+                  onChange={(event) =>
+                    setDraft({ ...draft, claimNumber: event.target.value || null })
+                  }
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-600">Employer</span>
+                <input
+                  className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={draft.employer ?? ""}
+                  onChange={(event) =>
+                    setDraft({ ...draft, employer: event.target.value || null })
                   }
                 />
               </label>

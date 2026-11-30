@@ -87,20 +87,20 @@ export function compactQuestionnaire(
 
 // Motor and atrophy criteria are derived from the grades and measurements, which are
 // reported instead.
-const isDerived = (questionId: string) => /^(motor_|atrophy)/.test(questionId);
+export const isDerived = (questionId: string) => /^(motor_|atrophy)/.test(questionId);
 
 type AmaAnswer = PostExamAmaFindings["answers"][number];
 
-const testName = (text: string) => text.trim().replace(/[.?]$/, "");
+export const testName = (text: string) => text.trim().replace(/[.?]$/, "");
 
 // Criteria without an examination test are named by the first line of their AMA wording
 // (e.g. the fracture type), unless that line only introduces a list.
-const criterionLabel = (a: AmaAnswer) => {
+export const criterionLabel = (a: AmaAnswer) => {
   const first = a.criterion?.split(/\r?\n/)[0]?.trim();
   return testName(first && !/\(one of the following\)$/.test(first) ? first : a.prompt);
 };
 
-const answerResult = (a: AmaAnswer) => {
+export const answerResult = (a: AmaAnswer) => {
   if (typeof a.answer === "string") return a.answerLabel ?? a.answer;
   const prompt = a.prompt.trim();
   if (/positive\?$/i.test(prompt)) return a.answer ? "positive" : "negative";

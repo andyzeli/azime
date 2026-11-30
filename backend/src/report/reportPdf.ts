@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import pdfmake from "pdfmake";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { lexer, type Token, type Tokens } from "marked";
-import type { PracticeSettings } from "@azime/contracts";
+import { physicianSignatureName, type PracticeSettings } from "@azime/contracts";
 
 // Embedded Roboto (shipped with pdfmake) rather than the standard PDF fonts, which
 // only cover Latin-1: drafts can contain symbols such as "≥".
@@ -27,6 +27,8 @@ export type ReportPdfInput = {
     name: string;
     dateOfBirth: string | null;
     dateOfInjury: string | null;
+    claimNumber: string | null;
+    employer: string | null;
     examinationDate: string;
   };
   // Null renders an unsigned preview, watermarked DRAFT.
@@ -122,12 +124,18 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
       {
         table: {
           widths: ["auto", "*"],
+          // Claim number and employer are left out when the case doesn't have them.
           body: [
-            ["Patient", patient.name],
+            ["Examinee", patient.name],
             ["Date of birth", calendarDate(patient.dateOfBirth)],
+            ["Claim number", patient.claimNumber],
+            ["Employer", patient.employer],
             ["Date of injury", calendarDate(patient.dateOfInjury)],
             ["Date of examination", calendarDate(patient.examinationDate)],
-          ].map(([k, v]) => [{ text: k, color: "#64748B" }, { text: v, bold: true }]),
+            ["Examining physician", physicianSignatureName(practice)],
+          ]
+            .filter((row): row is [string, string] => !!row[1])
+            .map(([k, v]) => [{ text: k, color: "#64748B" }, { text: v, bold: true }]),
         },
         layout: "noBorders",
         fontSize: 10,

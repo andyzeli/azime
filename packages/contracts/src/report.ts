@@ -753,10 +753,12 @@ export function reportFactCheck(
       `${d} ${month} ${y}`,
     ].some((s) => report.includes(s));
   };
-  // Rounding is not settled, so the exact value, one decimal or a whole number counts.
+  // Rounding is not settled, so the exact value, two or one decimals, or a whole number
+  // counts (the printed Impairment Rating section uses two).
   const hasPercent = (wpi: number) =>
     [
       String(Number(wpi.toFixed(3))),
+      String(Number(wpi.toFixed(2))),
       wpi.toFixed(1),
       String(Math.round(wpi)),
     ].some((n) =>
