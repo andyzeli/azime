@@ -53,6 +53,8 @@ export const caseController = {
           injuryType: PatientCase.injuryType,
           dateOfInjury: PatientCase.dateOfInjury,
           dateOfBirth: PatientCase.dateOfBirth,
+          claimNumber: PatientCase.claimNumber,
+          employer: PatientCase.employer,
           regions: PatientCase.regions,
         });
 

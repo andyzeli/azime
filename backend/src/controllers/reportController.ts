@@ -7,6 +7,8 @@ import {
 } from "@azime/contracts";
 import { MissingPrerequisiteError } from "../errors/missingPrerequisiteError.js";
 import { caseExists } from "../queries/caseArtifactQueries.js";
+import { documentsReviewedMarkdown } from "../report/documentsReviewed.js";
+import { reportIntroMarkdown } from "../report/reportIntro.js";
 import { makeReportDraft } from "../ai/makeReportDraft.js";
 import {
   createCaseReport,
@@ -180,7 +182,13 @@ export const reportController = {
           });
       const row = await createCaseReport(caseId, input);
       const { report, source } = await makeReportDraft(input);
-      return reply.send(await saveCaseReportDraft(row.id, report, source));
+      // The opening and the documents list are built from the case, around the draft.
+      const markdown = [
+        await reportIntroMarkdown(caseId, input.intro),
+        report,
+        await documentsReviewedMarkdown(caseId),
+      ].join("\n\n");
+      return reply.send(await saveCaseReportDraft(row.id, markdown, source));
     } catch (error) {
       if (error instanceof MissingPrerequisiteError)
         return reply.code(409).send({ error: error.message });
