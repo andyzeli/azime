@@ -155,6 +155,9 @@ function Tab() {
             report={latest}
             outOfDate={outOfDate}
             generating={generate.isPending}
+            canGenerate={!!data?.input}
+            generateError={generate.isError ? apiErrorMessage(generate.error) : null}
+            onRegenerate={regenerate}
           />
         ) : (
           <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-[12.5px] text-slate-500">
@@ -164,7 +167,8 @@ function Tab() {
           </p>
         )}
       </div>
-      <footer className="sticky bottom-0 mt-auto flex items-center gap-3 border-t border-slate-200 bg-white px-5 py-2.5 shadow-[0_-6px_16px_rgba(15,23,42,.05)]">
+      {/* With a draft open, Regenerate sits in the draft header and Preview/Sign at its foot. */}
+      <footer className={cn("sticky bottom-0 mt-auto flex items-center gap-3 border-t border-slate-200 bg-white px-5 py-2.5 shadow-[0_-6px_16px_rgba(15,23,42,.05)]", view === "draft" && latest && "hidden")}>
         <span className="text-[11px] text-slate-500">
           {data?.input
             ? "Ready. The Input view is the drafter's full input."
@@ -224,15 +228,21 @@ function Review({
   report,
   outOfDate,
   generating,
+  canGenerate,
+  generateError,
+  onRegenerate,
 }: {
   caseId: string;
   report: CaseReportResponse;
   outOfDate: boolean;
   generating: boolean;
+  canGenerate: boolean;
+  generateError: string | null;
+  onRegenerate: () => void;
 }) {
   return (
     <section className="rounded-xl border-2 border-slate-300 bg-white">
-      <div className="flex items-baseline gap-2.5 border-b border-slate-200 px-4 py-2.5">
+      <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-2.5">
         <h2 className="text-[13.5px] font-semibold">Report draft</h2>
         <span className="text-[11px] text-slate-500">
           {report.source
@@ -244,6 +254,18 @@ function Review({
         {outOfDate ? (
           <Badge className="bg-amber-100 text-amber-800">Out of date</Badge>
         ) : null}
+        {generateError ? (
+          <span role="alert" className="text-[11px] font-semibold text-red-700">
+            {generateError}
+          </span>
+        ) : null}
+        <Btn
+          disabled={!canGenerate || generating}
+          title={canGenerate ? undefined : "Resolve the items in the Input view first"}
+          onClick={onRegenerate}
+        >
+          {generating ? "Generating draft…" : "Regenerate draft"}
+        </Btn>
       </div>
       {outOfDate ? (
         <p className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-900">
@@ -382,22 +404,7 @@ function EditableDraft({
             {reopen.isPending ? "Reopening…" : "Reopen for edits"}
           </button>
         </div>
-      ) : (
-        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-1.5">
-          <SaveStatus status={status} onRetry={retry} />
-          <span className="flex-1" />
-          <button type="button" onClick={() => void preview()} className={linkButton}>
-            Preview PDF
-          </button>
-          <Btn
-            variant="primary"
-            disabled={generating || signing}
-            onClick={() => void signReport()}
-          >
-            {signing ? "Signing…" : "Sign report"}
-          </Btn>
-        </div>
-      )}
+      ) : null}
       {actionError ? (
         <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-[12px] text-red-800">
           {apiErrorMessage(actionError)}
@@ -417,6 +424,23 @@ function EditableDraft({
         // Read-only once signed, and while a new draft is written (edits would be replaced).
         editable={!generating && !signed && !signing}
       />
+      {/* At the foot, where the physician lands after reading the draft through. */}
+      {signed ? null : (
+        <div className="sticky bottom-0 z-10 flex items-center gap-3 rounded-b-xl border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-6px_16px_rgba(15,23,42,.05)]">
+          <SaveStatus status={status} onRetry={retry} />
+          <span className="flex-1" />
+          <button type="button" onClick={() => void preview()} className={linkButton}>
+            Preview PDF
+          </button>
+          <Btn
+            variant="primary"
+            disabled={generating || signing}
+            onClick={() => void signReport()}
+          >
+            {signing ? "Signing…" : "Sign report"}
+          </Btn>
+        </div>
+      )}
     </>
   );
 }
