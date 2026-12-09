@@ -395,6 +395,9 @@ function AnalysisReview({
   ladder: LadderEntry[];
 }) {
   const queryClient = useQueryClient();
+  // Record reviews have no visit or prep sheet; their analysis runs from Opinions.
+  const reviewOnly =
+    useSuspenseQuery(caseQueryOptions(caseId)).data.track === "record_review";
   const steeringOptions = physicianSteeringQueryOptions(
     caseId,
     region,
@@ -935,7 +938,7 @@ function AnalysisReview({
                 : "Not saved"}{" "}
           · rev {revision}
         </span>
-        {visit ? null : (
+        {visit || reviewOnly ? null : (
           <ExamPrepState
             status={prepStatus}
             dirty={dirty}
@@ -956,7 +959,7 @@ function AnalysisReview({
         </Btn>
         {/* Before the visit, review is optional; the prep sheet is the useful next thing.
             After it, the button stays only while no sheet exists, so one can still be created. */}
-        {visit && refined?.analysis ? null : (
+        {reviewOnly || (visit && refined?.analysis) ? null : (
           <Btn
             variant={visit ? "default" : "primary"}
             disabled={busy || prepCurrent}
@@ -969,6 +972,15 @@ function AnalysisReview({
                 : "Create prep sheet"}
           </Btn>
         )}
+        {reviewOnly ? (
+          <Link
+            to="/p_cases/$caseId/mmi"
+            params={{ caseId }}
+            className="rounded-md border border-blue-600 bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Run the record review in Opinions →
+          </Link>
+        ) : null}
         {visit ? (
           <Btn
             variant="primary"

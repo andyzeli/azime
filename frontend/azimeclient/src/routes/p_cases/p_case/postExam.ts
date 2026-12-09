@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { PostExamInputSnapshot, Region } from "@azime/contracts";
+import type { RecordReviewInputSnapshot, Region } from "@azime/contracts";
 import {
   caseSummaryQueryOptions,
   physicianSteeringQueryOptions,
@@ -7,12 +7,15 @@ import {
   visitQueryOptions,
 } from "../../cases/queries";
 
-// What changed since the post-exam analysis (pass 4) froze its inputs; the same checks
-// the report readiness makes on the backend. Empty = the analysis is current.
+// What changed since the post-exam analysis (pass 4) or its record-review sibling froze
+// its inputs; the same checks the report readiness makes on the backend. Empty = the
+// analysis is current. Record reviews have no visit.
 export function usePostExamChanges(
   caseId: string,
   region: Region,
-  basedOn: PostExamInputSnapshot["basedOn"] | undefined
+  basedOn:
+    | (RecordReviewInputSnapshot["basedOn"] & { visitDocumentationRevision?: number })
+    | undefined
 ) {
   const { data: diagnoses } = useQuery(regionDiagnosesQueryOptions(caseId, region));
   const { data: visit } = useQuery(visitQueryOptions(caseId));
@@ -27,7 +30,10 @@ export function usePostExamChanges(
       (steering.id !== basedOn.physicianSteeringId ||
         steering.revision !== basedOn.physicianSteeringRevision) &&
       "treatment review",
-    visit && visit.revision !== basedOn.visitDocumentationRevision && "visit",
+    basedOn.visitDocumentationRevision !== undefined &&
+      visit &&
+      visit.revision !== basedOn.visitDocumentationRevision &&
+      "visit",
     caseSummary && caseSummary.id !== basedOn.caseSummaryId && "case summary",
   ].filter((x): x is string => !!x);
 }

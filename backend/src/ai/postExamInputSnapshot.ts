@@ -24,8 +24,9 @@ import {
   scopeReview,
 } from "./refinedAnalysisInputSnapshot.js";
 
-// Readiness for pass 4, in the order a physician would fix them. Returns the first blocker.
-function blocker(
+// Readiness for pass 4 (and its record-review sibling), in the order a physician would
+// fix them. Returns the first blocker.
+export function blocker(
   diagnoses: RegionDiagnosesResponse,
   analyzed: string[],
   preExam: { id: number; updatedAt: string; analysis: StoredPreExamAnalysis },

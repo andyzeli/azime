@@ -155,8 +155,11 @@ export default function CockpitShell() {
     stale: statuses.includes("stale"),
   };
 
+  // Record reviews have no visit or prep sheet; Analysis goes straight to the assessment.
+  const reviewOnly = patientCase.track === "record_review";
+  const assessing = workflow.visitSaved || reviewOnly;
   // Same check as the post-exam analysis gate, so an early draft never reads as documented.
-  const visitMissing = visitBlocker(visit?.documentation);
+  const visitMissing = reviewOnly ? null : visitBlocker(visit?.documentation);
   const visitState = !visit
     ? "not started"
     : visitMissing
@@ -187,7 +190,7 @@ export default function CockpitShell() {
     // Done once signed: the signed PDF is what goes out.
     report: !readiness?.input ? "todo" : report?.signedAt ? "done" : "current",
   } satisfies Record<string, TabStatus>;
-  const analysisMeta = !workflow.visitSaved
+  const analysisMeta = !assessing
     ? workflow.regions.some((r) => r.analysisRun)
       ? "finish after visit"
       : "not run"
@@ -200,7 +203,9 @@ export default function CockpitShell() {
   // One next step for the whole case, in workflow order.
   const analysisStep = workflow.isPending
     ? null
-    : nextStep(workflow.regions, workflow.visitSaved);
+    : reviewOnly
+      ? nextStep(workflow.regions, true, "the record review analysis")
+      : nextStep(workflow.regions, workflow.visitSaved);
   const fromBlocker = (tab: Step["to"]): Step | null => {
     const b = firstBlocker(tab);
     return b
@@ -251,61 +256,65 @@ export default function CockpitShell() {
         <CaseFacts patientCase={patientCase} />
 
         <span className="flex-1" />
-        {/* Visit sits outside the tab strip: Analysis feeds it before the exam (prep sheet,
-            priorities) and needs it after, so no position in a linear strip fits. */}
-        <Link
-          to="/p_cases/$caseId/visit"
-          params={{ caseId }}
-          title={visitMissing ?? undefined}
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12px] font-semibold",
-            visitNext
-              ? "border-blue-600 text-blue-700 ring-2 ring-blue-200"
-              : "border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900"
-          )}
-          activeProps={{
-            className: "!border-blue-600 !bg-blue-600 !text-white",
-          }}
-        >
-          {({ isActive }) => (
-            <>
-              <Stethoscope className="size-3.5" /> Visit
-              <span
-                className={cn(
-                  "text-[11px] font-medium",
-                  isActive
-                    ? "text-blue-100"
-                    : visitState === "documented"
-                      ? "text-green-700"
-                      : visitState === "draft"
-                        ? "text-amber-700"
-                        : "text-slate-500"
-                )}
-              >
-                {visitState === "documented" ? "✓ documented" : visitState}
-              </span>
-            </>
-          )}
-        </Link>
-        {/* Optional printout, not a workflow step. Available once any region has saved steering. */}
-        <button
-          type="button"
-          onClick={prepModal.open}
-          disabled={!examPrep.available}
-          title={
-            examPrep.available
-              ? undefined
-              : "Save the treatment review in Analysis first"
-          }
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-[12px] font-semibold text-slate-600 hover:border-slate-400 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Printer className="size-3.5" /> Prep sheet
-          {examPrep.stale ? (
-            <span className="text-[11px] font-medium text-amber-700">
-              out of date
-            </span>
-          ) : null}
-        </button>
+        {reviewOnly ? null : (
+          <>
+            {/* Visit sits outside the tab strip: Analysis feeds it before the exam (prep sheet,
+                priorities) and needs it after, so no position in a linear strip fits. */}
+            <Link
+              to="/p_cases/$caseId/visit"
+              params={{ caseId }}
+              title={visitMissing ?? undefined}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12px] font-semibold",
+                visitNext
+                  ? "border-blue-600 text-blue-700 ring-2 ring-blue-200"
+                  : "border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900"
+              )}
+              activeProps={{
+                className: "!border-blue-600 !bg-blue-600 !text-white",
+              }}
+            >
+              {({ isActive }) => (
+                <>
+                  <Stethoscope className="size-3.5" /> Visit
+                  <span
+                    className={cn(
+                      "text-[11px] font-medium",
+                      isActive
+                        ? "text-blue-100"
+                        : visitState === "documented"
+                          ? "text-green-700"
+                          : visitState === "draft"
+                            ? "text-amber-700"
+                            : "text-slate-500"
+                    )}
+                  >
+                    {visitState === "documented" ? "✓ documented" : visitState}
+                  </span>
+                </>
+              )}
+            </Link>
+            {/* Optional printout, not a workflow step. Available once any region has saved steering. */}
+            <button
+              type="button"
+              onClick={prepModal.open}
+              disabled={!examPrep.available}
+              title={
+                examPrep.available
+                  ? undefined
+                  : "Save the treatment review in Analysis first"
+              }
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-[12px] font-semibold text-slate-600 hover:border-slate-400 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Printer className="size-3.5" /> Prep sheet
+              {examPrep.stale ? (
+                <span className="text-[11px] font-medium text-amber-700">
+                  out of date
+                </span>
+              ) : null}
+            </button>
+          </>
+        )}
       </header>
 
       <nav
@@ -334,7 +343,7 @@ export default function CockpitShell() {
           label="Analysis"
           meta={analysisMeta}
           metaClassName={
-            workflow.visitSaved && analysisMeta ? "text-amber-700" : undefined
+            assessing && analysisMeta ? "text-amber-700" : undefined
           }
         />
         <Chevron />

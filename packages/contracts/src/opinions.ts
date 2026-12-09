@@ -60,6 +60,8 @@ export const regionOpinionsSchema = z.object({
   mmi: mmiDecisionSchema.optional(),
   // Supported diagnosis → causation opinion. Missing = not yet stated.
   causation: z.record(z.string(), causationOpinionSchema),
+  // Record reviews: supported diagnosis → injury id → causation opinion, one per injury.
+  injuryCausation: z.record(z.string(), z.record(z.string(), causationOpinionSchema)).optional(),
 });
 export type RegionOpinions = z.infer<typeof regionOpinionsSchema>;
 
@@ -89,6 +91,27 @@ export function causationCheck(opinions: RegionOpinions, supportedDiagnoses: str
   if (
     supportedDiagnoses.some(
       (dx) => opinions.causation[dx]?.relationship === "aggravated" && !opinions.causation[dx]?.aggravation
+    )
+  )
+    issues.push("Say whether each aggravation is temporary or permanent.");
+  return issues;
+}
+
+// What keeps the record-review causation opinions incomplete: every supported diagnosis
+// needs an opinion on every injury.
+export function injuryCausationCheck(
+  opinions: RegionOpinions,
+  supportedDiagnoses: string[],
+  injuryIds: string[],
+) {
+  const issues: string[] = [];
+  const opinionsFor = (dx: string) =>
+    injuryIds.map((id) => opinions.injuryCausation?.[dx]?.[id]);
+  if (supportedDiagnoses.some((dx) => opinionsFor(dx).some((o) => !o)))
+    issues.push("State causation for every supported diagnosis and injury.");
+  if (
+    supportedDiagnoses.some((dx) =>
+      opinionsFor(dx).some((o) => o?.relationship === "aggravated" && !o.aggravation),
     )
   )
     issues.push("Say whether each aggravation is temporary or permanent.");

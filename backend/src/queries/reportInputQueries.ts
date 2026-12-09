@@ -48,6 +48,7 @@ import { getPhysicianSteering } from "./physicianSteeringQueries.js";
 import { getStoredPostExamAnalysis } from "./postExamAnalysisQueries.js";
 import { getStoredPreExamAnalysis } from "./preExamAnalysisQueries.js";
 import { getRegionDiagnosisList } from "./regionDiagnosesQueries.js";
+import { getRecordReviewReportInput } from "./recordReviewReportQueries.js";
 import { getVisitDocumentation } from "./visitDocumentationQueries.js";
 import { getWorkStatusHistory } from "./workStatusHistory.js";
 
@@ -401,6 +402,11 @@ function assembleLegacyInput({
 export async function getReportInput(
   caseId: number,
 ): Promise<NewReportInputResponse> {
+  const patientCase = await db.query.PatientCase.findFirst({
+    where: eq(PatientCase.id, caseId),
+  });
+  if (patientCase?.track === "record_review")
+    return getRecordReviewReportInput(patientCase);
   const sources = await loadReportSources(caseId);
   if (sources.blockers.length || !sources.regions.length)
     return { input: null, blockers: sources.blockers };

@@ -3,7 +3,7 @@ import { supportedRegions, type Region } from "@azime/contracts";
 
 // AI passes run as mutations keyed by case, so the case shell can show a pass is running
 // on every tab, even after the tab that started it is closed.
-export type AiPass = "summary" | "preExam" | "refined" | "postExam" | "report";
+export type AiPass = "summary" | "preExam" | "refined" | "postExam" | "recordReview" | "report";
 
 export const aiMutationKey = (caseId: string, pass: AiPass, region?: Region) =>
   ["ai", caseId, pass, region ?? null] as const;
@@ -24,6 +24,10 @@ const passText: Record<AiPass, { name: string; wait: string }> = {
   postExam: {
     name: "Post-exam analysis is running",
     wait: "Please wait before changing the visit, diagnoses or the treatment review; edits made now may require running it again.",
+  },
+  recordReview: {
+    name: "Record review analysis is running",
+    wait: "Please wait before changing diagnoses or the treatment review; edits made now may require running it again.",
   },
   report: {
     name: "The report draft is being written",

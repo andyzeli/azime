@@ -17,6 +17,7 @@ import {
 } from "../../../cases/queries";
 import { Causation } from "../components/Causation";
 import { MmiDecision } from "../components/MmiDecision";
+import { RecordReviewRegion } from "../components/RecordReviewRegion";
 import { RemainingCare } from "../components/RemainingCare";
 import { Badge } from "../components/shared";
 import { TimelineStrip } from "../components/TimelineStrip";
@@ -60,6 +61,21 @@ function Tab() {
       postExamAnalysisQueryOptions(caseId, r)
     ),
   });
+
+  if (patientCase.track === "record_review")
+    return (
+      <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+        {patientCase.regions.map((region) => (
+          <RecordReviewRegion
+            key={region}
+            caseId={caseId}
+            region={region}
+            injuries={patientCase.injuries}
+            opinions={opinions}
+          />
+        ))}
+      </main>
+    );
 
   return (
     <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">

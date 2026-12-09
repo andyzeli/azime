@@ -17,6 +17,7 @@ import { caseOpinionsController } from "../controllers/caseOpinionsController.js
 import { visitDocumentationController } from "../controllers/visitDocumentationController.js";
 import { canonicalDiagnosesController } from "../controllers/canonicalDiagnosesController.js";
 import { postExamAnalysisController } from "../controllers/postExamAnalysisController.js";
+import { recordReviewAnalysisController } from "../controllers/recordReviewAnalysisController.js";
 import { amaCandidatesController } from "../controllers/amaCandidatesController.js";
 import { amaRatingController } from "../controllers/amaRatingController.js";
 import { reportController } from "../controllers/reportController.js";
@@ -188,6 +189,18 @@ export const registerRoutes = (app: FastifyInstance) => {
   app.get(
     "/cases/:caseId/post-exam-analysis/:region",
     postExamAnalysisController.getByCaseIdHandler
+  );
+  app.post(
+    "/cases/:caseId/record-review-analysis/:region/snapshot",
+    recordReviewAnalysisController.takeSnapshotHandler
+  );
+  app.post(
+    "/cases/:caseId/record-review-analysis/:region",
+    recordReviewAnalysisController.createHandler
+  );
+  app.get(
+    "/cases/:caseId/record-review-analysis/:region",
+    recordReviewAnalysisController.getHandler
   );
   app.post("/uploads/complete", uploadController.completeUploadHandler);
 

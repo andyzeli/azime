@@ -28,6 +28,9 @@ import {
   canonicalDiagnosisListSchema,
   saveVisitDocumentationRequestSchema,
   generatePostExamAnalysisRequestSchema,
+  generateRecordReviewAnalysisRequestSchema,
+  recordReviewAnalysisResponseSchema,
+  takeRecordReviewSnapshotRequestSchema,
   postExamAnalysisResponseSchema,
   type SaveVisitDocumentationRequest,
   type AmaCandidatesRequest,
@@ -808,3 +811,35 @@ export const runPostExamAnalysis = async (caseId: string, region: Region) =>
     region,
     (await takePostExamSnapshot(caseId, region)).id
   );
+
+export const recordReviewAnalysisQueryOptions = (caseId: string, region: Region) =>
+  queryOptions({
+    queryKey: ["recordReviewAnalysis", { caseId, region }],
+    queryFn: () =>
+      axios
+        .get<unknown>(`${API_BASE_URL}/cases/${caseId}/record-review-analysis/${region}`)
+        .then((response) => recordReviewAnalysisResponseSchema.nullable().parse(response.data)),
+  });
+
+// Freezes the current inputs with the physician's context, then runs the record-review
+// analysis on them. The snapshot is kept even if the run fails.
+export const runRecordReviewAnalysis = async (
+  caseId: string,
+  region: Region,
+  physicianContext: string | null
+) => {
+  const base = `${API_BASE_URL}/cases/${caseId}/record-review-analysis/${region}`;
+  const snapshot = recordReviewAnalysisResponseSchema.parse(
+    (
+      await axios.post<unknown>(
+        `${base}/snapshot`,
+        takeRecordReviewSnapshotRequestSchema.parse({ physicianContext })
+      )
+    ).data
+  );
+  const response = await axios.post<unknown>(
+    base,
+    generateRecordReviewAnalysisRequestSchema.parse({ snapshotId: snapshot.id })
+  );
+  return recordReviewAnalysisResponseSchema.parse(response.data);
+};

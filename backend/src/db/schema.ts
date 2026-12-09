@@ -30,6 +30,8 @@ import type {
   VisitDocumentation,
   PostExamInputSnapshot,
   StoredPostExamAnalysis,
+  RecordReviewInputSnapshot,
+  StoredRecordReviewAnalysis,
   AmaMode,
   CaseInjury,
   CaseTrack,
@@ -329,6 +331,34 @@ export const CasePostExamAnalysis = pgTable(
 );
 export type CasePostExamAnalysis = InferSelectModel<
   typeof CasePostExamAnalysis
+>;
+
+// Record-review sibling of CasePostExamAnalysis: same lifecycle (snapshot, then analysis).
+export const CaseRecordReviewAnalysis = pgTable(
+  "case_record_review_analysis",
+  {
+    id: serial("id").primaryKey(),
+    caseId: integer("case_id")
+      .notNull()
+      .references(() => PatientCase.id),
+    region: text("region").$type<Region>().notNull(),
+    inputSnapshot: jsonb("input_snapshot")
+      .$type<RecordReviewInputSnapshot>()
+      .notNull(),
+    analysis: jsonb("analysis").$type<StoredRecordReviewAnalysis>(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    caseRegionIdx: index("case_record_review_analysis_case_region_idx").on(
+      table.caseId,
+      table.region,
+      table.id
+    ),
+  })
+);
+export type CaseRecordReviewAnalysis = InferSelectModel<
+  typeof CaseRecordReviewAnalysis
 >;
 
 export const Appointment = pgTable("appointments", {
