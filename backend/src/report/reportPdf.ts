@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import pdfmake from "pdfmake";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { lexer, type Token, type Tokens } from "marked";
-import { physicianSignatureName, type PracticeSettings } from "@azime/contracts";
+import { physicianSignatureName, type CaseTrack, type PracticeSettings } from "@azime/contracts";
 
 // Embedded Roboto (shipped with pdfmake) rather than the standard PDF fonts, which
 // only cover Latin-1: drafts can contain symbols such as "≥".
@@ -26,7 +26,8 @@ export type ReportPdfInput = {
   patient: {
     name: string;
     dateOfBirth: string | null;
-    dateOfInjury: string | null;
+    track: CaseTrack;
+    injuryDates: string[];
     claimNumber: string | null;
     employer: string | null;
     examinationDate: string;
@@ -42,6 +43,9 @@ const longDate = (date: Date) =>
     year: "numeric",
     timeZone: "America/Los_Angeles",
   });
+const reportTitle = (track: CaseTrack) =>
+  track === "record_review" ? "Medical Record Review" : "Independent Medical Examination";
+
 // Stored dates are "YYYY-MM-DD"; read them as calendar dates, not instants.
 const calendarDate = (date: string | null) =>
   date
@@ -66,7 +70,7 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
     pageSize: "LETTER",
     pageMargins: [60, 54, 60, 60],
     info: {
-      title: `Independent Medical Examination: ${patient.name}`,
+      title: `${reportTitle(patient.track)}: ${patient.name}`,
       author: signature?.name ?? practice.name,
     },
     defaultStyle: { font: "Roboto", fontSize: 10.5, lineHeight: 1.25, color: "#1E293B" },
@@ -86,7 +90,7 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
       fontSize: 8,
       color: "#64748B",
       columns: [
-        `${patient.name} · Independent Medical Examination`,
+        `${patient.name} · ${reportTitle(patient.track)}`,
         { text: `Page ${page} of ${pages}`, alignment: "right" },
       ],
     }),
@@ -114,7 +118,7 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
         margin: [0, 12, 0, 16],
       },
       {
-        text: "INDEPENDENT MEDICAL EXAMINATION",
+        text: reportTitle(patient.track).toUpperCase(),
         alignment: "center",
         bold: true,
         fontSize: 13,
@@ -130,9 +134,19 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
             ["Date of birth", calendarDate(patient.dateOfBirth)],
             ["Claim number", patient.claimNumber],
             ["Employer", patient.employer],
-            ["Date of injury", calendarDate(patient.dateOfInjury)],
-            ["Date of examination", calendarDate(patient.examinationDate)],
-            ["Examining physician", physicianSignatureName(practice)],
+            [
+              patient.injuryDates.length > 1 ? "Dates of injury" : "Date of injury",
+              patient.injuryDates.map(calendarDate).join(", "),
+            ],
+            ...(patient.track === "record_review"
+              ? [
+                  ["Date of review", calendarDate(patient.examinationDate)],
+                  ["Reviewing physician", physicianSignatureName(practice)],
+                ]
+              : [
+                  ["Date of examination", calendarDate(patient.examinationDate)],
+                  ["Examining physician", physicianSignatureName(practice)],
+                ]),
           ]
             .filter((row): row is [string, string] => !!row[1])
             .map(([k, v]) => [{ text: k, color: "#64748B" }, { text: v, bold: true }]),

@@ -144,7 +144,7 @@ function RegionResult({
         <div className="border-b border-slate-200 px-4 py-3">
           <TimelineStrip
             caseId={caseId}
-            injuryDate={input.caseContext.dateOfInjury}
+            injuryDate={input.caseContext.injuries.find((i) => i.date)?.date ?? null}
             examDate={input.visit.examinationDate}
             episodes={preExamSnapshot?.inputSnapshot?.treatmentEpisodes ?? []}
             recordDates={recordDates}

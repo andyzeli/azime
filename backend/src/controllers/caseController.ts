@@ -3,7 +3,7 @@ import { db } from "../db/index.js";
 import { NewPatientCase, PatientCase } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import {
-  caseInjuryDetailsSchema,
+  updateCaseDetailsSchema,
   updateAmaModeRequestSchema,
   updateReferralQuestionsRequestSchema,
   type PatientCaseDto,
@@ -39,19 +39,25 @@ export const caseController = {
       return reply.code(400).send({ error: "Invalid case id" });
     }
 
-    const input = caseInjuryDetailsSchema.safeParse(request.body);
+    const input = updateCaseDetailsSchema.safeParse(request.body);
     if (!input.success) {
-      return reply.code(400).send({ error: "Invalid injury details" });
+      return reply.code(400).send({ error: "Invalid case details" });
     }
 
     try {
+      // Date order, undated last; a blank description is none.
+      const injuries = input.data.injuries
+        .map((injury) => ({ ...injury, description: injury.description || null }))
+        .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
       const [updatedCase] = await db
         .update(PatientCase)
-        .set(input.data)
+        .set({ ...input.data, injuries })
         .where(eq(PatientCase.id, id))
         .returning({
-          injuryType: PatientCase.injuryType,
-          dateOfInjury: PatientCase.dateOfInjury,
+          patientName: PatientCase.patientName,
+          patientLastName: PatientCase.patientLastName,
+          track: PatientCase.track,
+          injuries: PatientCase.injuries,
           dateOfBirth: PatientCase.dateOfBirth,
           claimNumber: PatientCase.claimNumber,
           employer: PatientCase.employer,

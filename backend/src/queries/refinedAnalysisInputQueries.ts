@@ -17,8 +17,7 @@ export async function getRefinedAnalysisInput(
     db.query.PatientCase.findFirst({
       columns: {
         caseType: true,
-        injuryType: true,
-        dateOfInjury: true,
+        injuries: true,
         regions: true,
       },
       where: eq(PatientCase.id, caseId),
@@ -51,8 +50,7 @@ export async function getRefinedAnalysisInput(
   return buildRefinedAnalysisInputSnapshot({
     caseContext: {
       caseType: patientCase.caseType,
-      injuryType: patientCase.injuryType,
-      dateOfInjury: patientCase.dateOfInjury,
+      injuries: patientCase.injuries,
     },
     scope: preExam.inputSnapshot.scope,
     diagnoses,

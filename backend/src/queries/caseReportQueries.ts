@@ -109,7 +109,8 @@ async function patientFor(tx: Executor, caseId: number) {
       first: PatientCase.patientName,
       last: PatientCase.patientLastName,
       dateOfBirth: PatientCase.dateOfBirth,
-      dateOfInjury: PatientCase.dateOfInjury,
+      track: PatientCase.track,
+      injuries: PatientCase.injuries,
       claimNumber: PatientCase.claimNumber,
       employer: PatientCase.employer,
     })
@@ -118,7 +119,8 @@ async function patientFor(tx: Executor, caseId: number) {
   return {
     name: [patient?.first, patient?.last].filter(Boolean).join(" ") || "Unnamed patient",
     dateOfBirth: patient?.dateOfBirth ?? null,
-    dateOfInjury: patient?.dateOfInjury ?? null,
+    track: patient?.track ?? "exam",
+    injuryDates: (patient?.injuries ?? []).flatMap((i) => (i.date ? [i.date] : [])),
     claimNumber: patient?.claimNumber || null,
     employer: patient?.employer || null,
   };
@@ -202,11 +204,12 @@ export async function getCaseReportPdf(caseId: number, reportId: number) {
   if (!row?.report) return null;
   const pdf =
     row.signedPdf ?? (await reportPdf(db, { ...row, report: row.report }, null));
-  const { name } = await patientFor(db, caseId);
+  const { name, track } = await patientFor(db, caseId);
   const date = row.input.intro.examinationDate;
+  const kind = track === "record_review" ? "Record Review" : "IME Report";
   return {
     pdf,
     signed: row.signedPdf !== null,
-    filename: `IME Report - ${name} - ${date}${row.signedPdf ? "" : " (draft)"}.pdf`,
+    filename: `${kind} - ${name} - ${date}${row.signedPdf ? "" : " (draft)"}.pdf`,
   };
 }

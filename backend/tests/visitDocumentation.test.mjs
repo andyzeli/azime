@@ -55,7 +55,7 @@ function fixture() {
     }),
   };
   return {
-    caseContext: { caseType: "IME", injuryType: "specific", dateOfInjury: null },
+    caseContext: { caseType: "IME", injuries: [] },
     region: "lumbar_spine",
     caseSummary: {
       id: 9,

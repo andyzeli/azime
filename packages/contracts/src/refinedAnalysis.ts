@@ -102,7 +102,7 @@ export const fullReviewedPreExamAnalysisSchema = reviewedPreExamAnalysisSchema
 
 export const refinedAnalysisInputSchema = z.object({
   caseContext: caseInjuryDetailsSchema
-    .pick({ injuryType: true, dateOfInjury: true })
+    .pick({ injuries: true })
     .extend({
       caseType: z.string().nullable(),
     }),

@@ -1,13 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Cake, CalendarDays, Hash, Mail, MapPin, Pencil, Zap } from "lucide-react";
-import { supportedRegions, type CaseInjuryDetails } from "@azime/contracts";
+import { Building2, Cake, CalendarDays, Hash, Mail, MapPin, Pencil, Plus, X } from "lucide-react";
+import {
+  supportedRegions,
+  type CaseInjury,
+  type CaseTrack,
+  type UpdateCaseDetails,
+} from "@azime/contracts";
 import { cn } from "@/lib/utils";
-import { caseQueryOptions, updateCaseInjuryDetails } from "../../../queries";
-import { caseTypes } from "../NewCaseForm";
+import { caseQueryOptions, updateCaseDetails } from "../../../queries";
+import { caseTracks, caseTypes } from "../NewCaseForm";
 import { PatientAvatar } from "../PatientAvatar";
 
-const injuryTypes: { value: CaseInjuryDetails["injuryType"]; label: string }[] = [
+const injuryTypes: { value: CaseInjury["type"]; label: string }[] = [
   { value: "specific", label: "Specific incident" },
   { value: "cumulative", label: "Cumulative trauma" },
   { value: "undetermined", label: "Undetermined" },
@@ -26,17 +31,19 @@ const formatDate = (date: string) =>
 export default function CaseHeader({ caseId }: { caseId: string }) {
   const caseQuery = useQuery(caseQueryOptions(caseId));
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<CaseInjuryDetails | null>(null);
+  const [draft, setDraft] = useState<UpdateCaseDetails | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
   const mutation = useMutation({
-    mutationFn: (input: CaseInjuryDetails) =>
-      updateCaseInjuryDetails(caseId, input),
+    mutationFn: (input: UpdateCaseDetails) =>
+      updateCaseDetails(caseId, input),
     mutationKey: ["cases", caseId, "update"],
-    onSuccess: async (injuryDetails) => {
+    onSuccess: async (updatedCase) => {
       queryClient.setQueryData(caseQueryOptions(caseId).queryKey, (current) =>
-        current ? { ...current, ...injuryDetails } : current
+        current ? { ...current, ...updatedCase } : current
       );
       await queryClient.invalidateQueries({ queryKey: ["cases"] });
       setDraft(null);
+      setShowErrors(false);
     },
   });
 
@@ -60,6 +67,8 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
   const name = [caseData.patientName, caseData.patientLastName].filter(Boolean).join(" ");
   const caseType = caseTypes.find(({ value }) => value === caseData.caseType)?.label ?? caseData.caseType;
   const contact = caseData.caseContact;
+  const firstNameError = draft && !draft.patientName.trim() ? "First name is required" : null;
+  const lastNameError = draft && !draft.patientLastName.trim() ? "Last name is required" : null;
 
   return (
     <header className="overflow-hidden rounded-lg bg-white shadow-md">
@@ -76,6 +85,11 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
               {caseType ? (
                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
                   {caseType}
+                </span>
+              ) : null}
+              {caseData.track === "record_review" ? (
+                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                  Record review
                 </span>
               ) : null}
               <span className="text-slate-400">Case #{caseData.id}</span>
@@ -113,9 +127,12 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
               className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50"
               onClick={() => {
                 mutation.reset();
+                setShowErrors(false);
                 setDraft({
-                  injuryType: caseData.injuryType,
-                  dateOfInjury: caseData.dateOfInjury,
+                  patientName: caseData.patientName ?? "",
+                  patientLastName: caseData.patientLastName ?? "",
+                  track: caseData.track,
+                  injuries: caseData.injuries.map((injury) => ({ ...injury })),
                   dateOfBirth: caseData.dateOfBirth,
                   claimNumber: caseData.claimNumber,
                   employer: caseData.employer,
@@ -130,12 +147,27 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
 
         {!draft ? (
           <dl className="grid gap-5 sm:grid-cols-3">
-            <Detail icon={<Zap className="size-4" />} label="Injury type">
-              {injuryTypes.find(({ value }) => value === caseData.injuryType)?.label}
-            </Detail>
-            <Detail icon={<CalendarDays className="size-4" />} label="Date of injury">
-              {caseData.dateOfInjury ? (
-                formatDate(caseData.dateOfInjury)
+            <Detail
+              icon={<CalendarDays className="size-4" />}
+              label={caseData.injuries.length > 1 ? "Injuries" : "Injury"}
+            >
+              {caseData.injuries.length ? (
+                <ul className="space-y-0.5">
+                  {caseData.injuries.map((injury) => (
+                    <li key={injury.id}>
+                      {injury.date ? formatDate(injury.date) : "Date unknown"}
+                      <span className="font-normal text-slate-500">
+                        {" · "}
+                        {[
+                          injuryTypes.find(({ value }) => value === injury.type)?.label,
+                          injury.description,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               ) : (
                 <span className="text-slate-400">Not specified</span>
               )}
@@ -174,39 +206,45 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              mutation.mutate(draft);
+              setShowErrors(true);
+              if (firstNameError || lastNameError) return;
+              mutation.mutate({
+                ...draft,
+                patientName: draft.patientName.trim(),
+                patientLastName: draft.patientLastName.trim(),
+              });
             }}
           >
             <fieldset disabled={mutation.isPending} className="grid gap-5 sm:grid-cols-3">
               <label className="block">
-                <span className="text-sm font-medium text-slate-600">Injury type</span>
-                <select
-                  className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
-                  value={draft.injuryType}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      injuryType: event.target.value as CaseInjuryDetails["injuryType"],
-                    })
-                  }
-                >
-                  {injuryTypes.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium text-slate-600">Date of injury</span>
+                <span className="text-sm font-medium text-slate-600">First name</span>
                 <input
-                  type="date"
+                  type="text"
+                  maxLength={255}
                   className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
-                  value={draft.dateOfInjury ?? ""}
+                  value={draft.patientName}
                   onChange={(event) =>
-                    setDraft({ ...draft, dateOfInjury: event.target.value || null })
+                    setDraft({ ...draft, patientName: event.target.value })
                   }
                 />
+                {showErrors && firstNameError ? (
+                  <span className="mt-1 block text-xs text-red-600">{firstNameError}</span>
+                ) : null}
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-600">Last name</span>
+                <input
+                  type="text"
+                  maxLength={255}
+                  className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={draft.patientLastName}
+                  onChange={(event) =>
+                    setDraft({ ...draft, patientLastName: event.target.value })
+                  }
+                />
+                {showErrors && lastNameError ? (
+                  <span className="mt-1 block text-xs text-red-600">{lastNameError}</span>
+                ) : null}
               </label>
               <label className="block">
                 <span className="text-sm font-medium text-slate-600">Date of birth</span>
@@ -218,6 +256,22 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
                     setDraft({ ...draft, dateOfBirth: event.target.value || null })
                   }
                 />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-600">Service</span>
+                <select
+                  className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                  value={draft.track}
+                  onChange={(event) =>
+                    setDraft({ ...draft, track: event.target.value as CaseTrack })
+                  }
+                >
+                  {caseTracks.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block">
                 <span className="text-sm font-medium text-slate-600">Claim number</span>
@@ -239,7 +293,11 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
                   }
                 />
               </label>
-              <div>
+              <InjuriesEditor
+                injuries={draft.injuries}
+                onChange={(injuries) => setDraft({ ...draft, injuries })}
+              />
+              <div className="sm:col-span-3">
                 <span className="text-sm font-medium text-slate-600">Body regions</span>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {supportedRegions.map(({ value, label }) => {
@@ -281,7 +339,10 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => setDraft(null)}
+                onClick={() => {
+                  setDraft(null);
+                  setShowErrors(false);
+                }}
                 className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
               >
                 Cancel
@@ -296,6 +357,82 @@ export default function CaseHeader({ caseId }: { caseId: string }) {
         )}
       </div>
     </header>
+  );
+}
+
+const fieldClass =
+  "block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm";
+
+// One row per injury event; most cases have one.
+function InjuriesEditor({
+  injuries,
+  onChange,
+}: {
+  injuries: CaseInjury[];
+  onChange: (injuries: CaseInjury[]) => void;
+}) {
+  const update = (index: number, change: Partial<CaseInjury>) =>
+    onChange(injuries.map((injury, i) => (i === index ? { ...injury, ...change } : injury)));
+  return (
+    <div className="sm:col-span-3">
+      <span className="text-sm font-medium text-slate-600">Injuries</span>
+      <div className="mt-1 space-y-2">
+        {injuries.map((injury, index) => (
+          <div key={injury.id} className="grid grid-cols-[10rem_11rem_1fr_auto] items-center gap-2">
+            <input
+              type="date"
+              aria-label="Date of injury"
+              className={fieldClass}
+              value={injury.date ?? ""}
+              onChange={(event) => update(index, { date: event.target.value || null })}
+            />
+            <select
+              aria-label="Injury type"
+              className={fieldClass}
+              value={injury.type}
+              onChange={(event) =>
+                update(index, { type: event.target.value as CaseInjury["type"] })
+              }
+            >
+              {injuryTypes.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              aria-label="What happened"
+              placeholder="What happened, e.g. Motor vehicle collision"
+              maxLength={255}
+              className={fieldClass}
+              value={injury.description ?? ""}
+              onChange={(event) => update(index, { description: event.target.value || null })}
+            />
+            <button
+              type="button"
+              aria-label="Remove injury"
+              onClick={() => onChange(injuries.filter((_, i) => i !== index))}
+              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...injuries,
+              { id: crypto.randomUUID(), date: null, type: "specific", description: null },
+            ])
+          }
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50"
+        >
+          <Plus className="size-3.5" /> Add injury
+        </button>
+      </div>
+    </div>
   );
 }
 

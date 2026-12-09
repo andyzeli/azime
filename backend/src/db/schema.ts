@@ -31,6 +31,8 @@ import type {
   PostExamInputSnapshot,
   StoredPostExamAnalysis,
   AmaMode,
+  CaseInjury,
+  CaseTrack,
   AmaQuestion,
   AmaEntry,
   AmaExaminationTask,
@@ -80,11 +82,10 @@ export const PatientCase = pgTable("patientcase", {
   caseContact: integer("case_contact").references(() => CaseContacts.id),
   caseType: varchar("case_type", { length: 255 }),
   caseStatus: varchar("case_status", { length: 255 }),
-  injuryType: varchar("injury_type", { length: 50 })
-    .$type<"specific" | "cumulative" | "undetermined">()
-    .notNull()
-    .default("specific"),
-  dateOfInjury: date("date_of_injury"),
+  // Exam or record review; decides which tabs and report the case gets.
+  track: varchar("track", { length: 20 }).$type<CaseTrack>().notNull().default("exam"),
+  // Date order; most cases have one.
+  injuries: jsonb("injuries").$type<CaseInjury[]>().notNull().default([]),
   dateOfBirth: date("date_of_birth"),
   claimNumber: varchar("claim_number", { length: 100 }),
   employer: varchar("employer", { length: 255 }),

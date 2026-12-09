@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import {
   caseProviderListSchema,
   caseProviderSchema,
-  caseInjuryDetailsSchema,
+  updateCaseDetailsSchema,
   caseSummaryResponseSchema,
   caseSummaryCardResponseSchema,
   refinedAnalysisResponseSchema,
@@ -15,6 +15,8 @@ import {
   type Region,
   type StoredCaseClinicalSummary,
   type CaseInjuryDetails,
+  type CaseTrack,
+  type UpdateCaseDetails,
   type CaseProviderDto,
   type CreateCaseProviderInput,
   type SavePhysicianSteeringRequest,
@@ -69,6 +71,7 @@ export type DbPatientCase = {
   caseContact: Partial<CaseContactDto>;
   caseType: string | null;
   status: string | null;
+  track: CaseTrack;
   amaMode: AmaMode;
   referralQuestions: string[];
 } & CaseInjuryDetails;
@@ -155,13 +158,13 @@ export const createCase = async (newcase: NewPatientCase) =>
     .post<{ id: number }>(`${API_BASE_URL}/cases`, newcase)
     .then((response) => response.data);
 
-export const updateCaseInjuryDetails = async (
+export const updateCaseDetails = async (
   caseId: string,
-  input: CaseInjuryDetails
+  input: UpdateCaseDetails
 ) =>
   axios
     .put<unknown>(`${API_BASE_URL}/cases/${caseId}`, input)
-    .then((response) => caseInjuryDetailsSchema.parse(response.data));
+    .then((response) => updateCaseDetailsSchema.parse(response.data));
 
 export const updateAmaMode = async (caseId: string, amaMode: AmaMode) =>
   axios

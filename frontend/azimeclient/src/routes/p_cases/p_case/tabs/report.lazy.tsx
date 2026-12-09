@@ -549,8 +549,14 @@ function Builder({ input }: { input: ReportInput }) {
           items={[
             ["Report", reportVariantLabels[input.variant]],
             ["Case type", intro.caseType ? words(intro.caseType) : "—"],
-            ["Injury", words(intro.injuryType)],
-            ["Date of injury", intro.dateOfInjury ?? "—"],
+            [
+              intro.injuries.length > 1 ? "Injuries" : "Injury",
+              intro.injuries
+                .map((i) =>
+                  [i.date ?? "Date unknown", words(i.type), i.description].filter(Boolean).join(", "),
+                )
+                .join("; ") || "—",
+            ],
             ["Examination", intro.examinationDate],
             [
               "Impairment rating",

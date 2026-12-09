@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { Plus } from "lucide-react";
-import type { AmaMode } from "@azime/contracts";
+import type { AmaMode, CaseTrack } from "@azime/contracts";
 import { DbContact } from "../../../contacts/queries";
 import { ContactForm } from "../../../contacts/ContactForm";
 import { amaModeOptions } from "./cockpit/AmaModeSelect";
@@ -12,6 +12,7 @@ export type NewPatientCase = {
   patientLastName?: string;
   caseContact?: number;
   caseType?: string;
+  track: CaseTrack;
   amaMode: AmaMode | "";
 };
 interface NewCaseFormProps {
@@ -24,6 +25,10 @@ export const caseTypes = [
   { value: "work_injury", label: "Work Injury" },
   { value: "personal_injury", label: "Personal Injury" },
   { value: "other", label: "Other" },
+];
+export const caseTracks: { value: CaseTrack; label: string }[] = [
+  { value: "exam", label: "Examination (IME)" },
+  { value: "record_review", label: "Record review" },
 ];
 
 const required = (message: string) => {
@@ -76,6 +81,7 @@ const NewCaseForm = ({ onSubmit, contacts, submitting, error }: NewCaseFormProps
       patientLastName: "",
       caseContact: 0,
       caseType: "",
+      track: "exam" as CaseTrack,
       amaMode: "" as AmaMode | "",
     },
     onSubmit: async (values) => onSubmit(values.value),
@@ -184,6 +190,30 @@ const NewCaseForm = ({ onSubmit, contacts, submitting, error }: NewCaseFormProps
             />
           </div>
         ) : null}
+
+        <form.Field name="track">
+          {(field) => (
+            <FieldShell
+              id="track"
+              label="Service"
+              hint="Record reviews have no examination."
+              errors={field.state.meta.errors}
+            >
+              <select
+                id="track"
+                className={inputClass}
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value as CaseTrack)}
+              >
+                {caseTracks.map((track) => (
+                  <option key={track.value} value={track.value}>
+                    {track.label}
+                  </option>
+                ))}
+              </select>
+            </FieldShell>
+          )}
+        </form.Field>
 
         <form.Field name="amaMode" validators={required("Choose what the referral asks for")}>
           {(field) => (

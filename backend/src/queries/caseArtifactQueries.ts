@@ -114,7 +114,7 @@ export async function getCaseBaseData(
   caseId: number,
 ): Promise<Partial<PatientCase>> {
   const patientCase = await db.query.PatientCase.findFirst({
-    columns: { dateOfInjury: true, injuryType: true, regions: true },
+    columns: { injuries: true, regions: true },
     where: eq(PatientCase.id, caseId),
   });
   if (!patientCase) {

@@ -1,3 +1,4 @@
+import type { CaseInjury } from "@azime/contracts";
 import { PatientCase } from "../db/schema.js";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 
@@ -19,17 +20,22 @@ Rules:
 - Use Markdown inside string fields when it improves readability for the reviewing physician.
 `;
 
+// "2024-04-18, specific injury: Motor vehicle collision"
+const injuryLine = (injury: CaseInjury) =>
+  `${injury.date ?? "date unknown"}, ${injury.type} injury${injury.description ? `: ${injury.description}` : ""}`;
+
 export const buildSynthesisUserPrompt = (
   aggregateInput: DocumentExtractionArtifacts,
   caseBaseData: Partial<PatientCase>,
 ) => {
-  const doi = caseBaseData.dateOfInjury || "See documents";
-  const foo = caseBaseData.injuryType || "undetermined";
+  const injuries = caseBaseData.injuries?.length
+    ? caseBaseData.injuries.map(injuryLine).join("; ")
+    : "See documents";
   const regions = caseBaseData.regions;
   const baseInstruction = `
      Synthesize the attached array of chronologically pre-sorted medical record extractions into the specified case summary schema. 
      Case metadata:\n\n
-     Date of Injury - ${doi}; The injury was of ${foo} type to the following body regions: ${regions}
+     Injuries - ${injuries}. Body regions: ${regions}
   `.trim();
 
   return [
