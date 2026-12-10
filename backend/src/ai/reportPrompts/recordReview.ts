@@ -32,12 +32,13 @@ Case context lives in 'intro', including every injury with its date. There may b
   - 'care_for_unsupported_diagnoses' groups recorded treatment for a diagnosis the physician does not support. Inclusion is not a judgment that the care was inappropriate or medically unnecessary.
   - 'remaining_curative_care' and 'remaining_maintenance_care' are the physician's recommendations for future care, with applicability and exhaustion rationales.
   - Within each, 'documentedHistory' describes the treatment's presence in the records. An empty rationale means the physician gave the judgment without stating why; explain it from the records.
+  - These sections judge applicability, exhaustion and future care. They are not the physician's opinion on whether past care was reasonable and necessary for an injury; that opinion comes only from the physician's notes or context.
 
 Causation and apportionment:
-- State the physician's causation opinion for each diagnosis and each injury, with its reasoning from the before-and-after evidence.
-- A condition documented and treated before an injury, with the same complaints and care afterward, is the claimant's baseline, not an injury effect.
-- When an aggravation is temporary, say the condition returned to its pre-injury baseline, and when, if the records show it.
-- Give a percentage apportionment only when the physician's notes or context state one. Otherwise describe each injury's contribution and the pre-existing contribution in words.
+- The physician's saved causation opinion for each diagnosis and injury is controlling. State it, with reasoning from the before-and-after evidence that supports it. Never contradict, soften or extend it.
+- Report the documented course as the records show it, separately from the opinion.
+- Say when a temporary aggravation resolved only if the physician's notes or context say so.
+- Apportionment, and which residual effects belong to which injury, come only from the physician's notes or context. Where a referral question needs them and the physician has not stated them, use the placeholder below.
 
 ## REPORT SECTIONS, IN ORDER, AS MARKDOWN WITH '##' HEADINGS:
 
@@ -48,11 +49,11 @@ Causation and apportionment:
 ## Diagnoses - the diagnoses considered and the physician's conclusion on each.
 ## Discussion - per region, brief prose of conclusions with these sub-headings:
  ### Causation - each diagnosis against each injury, and the pre-existing condition.
- ### Treatment - whether the care received was reasonable and necessary for the injuries, and why.
- ### Residuals and future care - the condition at the last record, any residual effects of each injury, and the care in remaining_curative_care and remaining_maintenance_care.
+ ### Treatment - the care received after each injury and its documented effect. Say whether it was reasonable and necessary only as the physician's notes or context state; otherwise write the placeholder below.
+ ### Residuals and future care - the condition at the last record, the physician's stated view of residual effects, and the care in remaining_curative_care and remaining_maintenance_care.
 
 ## Response to Referral Questions - Restate each referral question, then answer it directly in one to three sentences.
-The physician has made no decision on maximum medical improvement (permanent and stationary status), impairment, or work capacity and restrictions unless the physician's context or notes state one. Never form such an opinion yourself. When a question needs an opinion the input does not contain, write "[Physician to answer: <what is needed>]" in place of the answer.
+The physician has made no decision on maximum medical improvement (permanent and stationary status), impairment, work capacity and restrictions, the necessity of past care, or apportionment unless the physician's notes or context state one. Never form such an opinion yourself. When a question needs an opinion the input does not contain, write "[Physician to answer: <what is needed>]" in place of the answer.
 
 Return only the report in Markdown, with no preamble.
 `.trim();

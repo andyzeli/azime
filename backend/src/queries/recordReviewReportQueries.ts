@@ -61,6 +61,8 @@ export async function getRecordReviewReportInput(patientCase: {
     blockers.push({ region: null, message: "Generate the case summary.", tab: "summary" });
   if (!patientCase.regions.length)
     blockers.push({ region: null, message: "The case has no regions.", tab: "summary" });
+  if (!patientCase.injuries.length)
+    blockers.push({ region: null, message: "Add the injuries to the case.", tab: "summary" });
 
   const regions = [];
   for (const region of patientCase.regions) {
@@ -72,6 +74,16 @@ export async function getRecordReviewReportInput(patientCase: {
       getCanonicalDiagnoses(region),
     ]);
     const label = (dx: string) => canonical.find((d) => d.canonicalDx === dx)?.label ?? dx;
+    // Re-extraction can add a working diagnosis without a new revision.
+    const undecided = list.diagnoses.filter((d) => d.status === "working").length;
+    if (undecided) {
+      blockers.push({
+        region,
+        message: `Decide ${undecided} diagnos${undecided === 1 ? "is" : "es"}, then re-run the record review analysis.`,
+        tab: "analysis",
+      });
+      continue;
+    }
     if (!stored?.analysis) {
       block("Run the record review analysis.");
       continue;

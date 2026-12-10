@@ -1076,6 +1076,23 @@ function RecordReviewBuilder({ input }: { input: RecordReviewReportInput }) {
                 >
                   <div className="text-slate-600">Before: {injury.before}</div>
                   <div className="text-slate-600">After: {injury.after}</div>
+                  {(
+                    [
+                      ["Supporting", injury.supporting_evidence],
+                      ["Opposing", injury.opposing_evidence],
+                    ] as const
+                  ).map(([title, items]) =>
+                    items.length ? (
+                      <div key={title} className="mt-1">
+                        <span className="text-slate-500">{title} evidence</span>
+                        <ul className="list-disc space-y-0.5 pl-4 text-slate-600">
+                          {items.map((e) => (
+                            <li key={e}>{e}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null
+                  )}
                   <ul className="mt-1 grid gap-0.5">
                     {injury.causation.map((c) => (
                       <li key={c.diagnosis}>
@@ -1097,6 +1114,18 @@ function RecordReviewBuilder({ input }: { input: RecordReviewReportInput }) {
             </div>
           </div>
         ))}
+      </Section>
+
+      <Section n={8} title="Referral questions" hint="Answered in the draft">
+        {input.referralQuestions.length ? (
+          <ol className="list-decimal space-y-0.5 pl-4">
+            {input.referralQuestions.map((q, i) => (
+              <li key={i}>{q}</li>
+            ))}
+          </ol>
+        ) : (
+          <span className="text-slate-400">None.</span>
+        )}
       </Section>
     </>
   );
