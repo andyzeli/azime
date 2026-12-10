@@ -4,7 +4,7 @@ import { generateWithClaude } from "./claude/client.js";
 import {
   reportProviderSchema,
   type CaseReportResponse,
-  type ReportInput,
+  type DraftInput,
 } from "@azime/contracts";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
 import { buildReportDraftRequest } from "./reportDraftPrompt.js";
@@ -48,7 +48,7 @@ const generateWithOpenAI = async (prompt: string, systemPrompt: string) => {
 // The whole report as Markdown. The only output check is that it is not empty;
 // reportFactCheck flags missing decided values when the draft is shown.
 export const makeReportDraft = async (
-  input: ReportInput,
+  input: DraftInput,
 ): Promise<{ report: string; source: Source }> => {
   const provider = reportProviderSchema.parse(
     process.env.REPORT_DRAFT_PROVIDER ?? "gemini",

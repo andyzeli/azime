@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { caseClinicalSummarySchema } from "./caseSummary.js";
+import {
+  caseClinicalSummarySchema,
+  pastMedicalHistorySchema,
+} from "./caseSummary.js";
 import {
   careDispositionSchema,
   causationOpinionSchema,
@@ -561,6 +564,85 @@ export const reportInputSchema = z
   });
 export type ReportInput = z.infer<typeof reportInputSchema>;
 
+// Record reviews: the same record-based sections, no examination, and causation stated
+// per injury. There is no MMI, rating or work status decision.
+export const recordReviewReportInputSchema = z.object({
+  schemaVersion: z.literal("rr-report-v1"),
+  variant: z.literal("record_review"),
+  referralQuestions: reportBaseInputSchema.shape.referralQuestions,
+  intro: postExamInput.caseContext.extend({
+    // The date the physician last ran the record review analysis.
+    reviewDate: z.string(),
+  }),
+  background: reportBaseInputSchema.shape.background.extend({
+    pastMedicalHistory: z.array(
+      pastMedicalHistorySchema.element.omit({ recordId: true }),
+    ),
+  }),
+  historyOfPresentIllness: reportBaseInputSchema.shape.historyOfPresentIllness,
+  imaging: reportBaseInputSchema.shape.imaging,
+  workStatus: reportBaseInputSchema.shape.workStatus,
+  diagnoses: reportBaseInputSchema.shape.diagnoses,
+  discussion: z.object({
+    regions: z
+      .array(
+        reportDiscussionRegionSchema
+          .pick({
+            region: true,
+            care_marked_inappropriate: true,
+            care_for_unsupported_diagnoses: true,
+            care_marked_exhausted: true,
+            remaining_curative_care: true,
+            remaining_maintenance_care: true,
+          })
+          .extend({
+            patient_subjective_trajectory:
+              postExamAnalysisSchema.shape.trajectory.shape.subjective,
+            patient_objective_trajectory:
+              postExamAnalysisSchema.shape.trajectory.shape.objective,
+            patient_functional_trajectory:
+              postExamAnalysisSchema.shape.trajectory.shape.functional,
+            residual_status: z.string(),
+            // One per case injury, in order, with the physician's causation opinion for
+            // each supported diagnosis.
+            injuries: z.array(
+              postExamInput.caseContext.shape.injuries.element
+                .omit({ id: true })
+                .extend({
+                  before: z.string(),
+                  after: z.string(),
+                  supporting_evidence: z.array(z.string()),
+                  opposing_evidence: z.array(z.string()),
+                  causation: z.array(
+                    causationOpinionSchema.extend({ diagnosis: z.string() }),
+                  ),
+                }),
+            ),
+            physician_context: z.string().nullable(),
+          }),
+      )
+      .min(1),
+  }),
+});
+export type RecordReviewReportInput = z.infer<
+  typeof recordReviewReportInputSchema
+>;
+
+// Anything the drafter accepts.
+export const draftInputSchema = z.union([
+  reportInputSchema,
+  recordReviewReportInputSchema,
+]);
+export type DraftInput = ReportInput | RecordReviewReportInput;
+
+// The date printed on the report: the examination, or the record review.
+export const reportDate = (
+  input: DraftInput | PreviousReportVariantInput | ReportBaseInput | LegacyReportInput,
+) =>
+  "reviewDate" in input.intro
+    ? input.intro.reviewDate
+    : input.intro.examinationDate;
+
 const previousRatingDiscussionSchema = ratingDiscussionSchema
   .omit({
     recommended_work_status: true,
@@ -662,7 +744,7 @@ export type ReportBlocker = z.infer<typeof reportBlockerSchema>;
 
 // GET /cases/:caseId/report-input. The input is null while anything blocks it.
 export const reportInputResponseSchema = z.object({
-  input: reportInputSchema.nullable(),
+  input: draftInputSchema.nullable(),
   blockers: z.array(reportBlockerSchema),
 });
 export const legacyReportInputResponseSchema = reportInputResponseSchema.extend(
@@ -685,6 +767,7 @@ export const caseReportResponseSchema = z.object({
   input: z.union([
     previousReportVariantInputSchema,
     reportInputSchema,
+    recordReviewReportInputSchema,
     reportBaseInputSchema,
     legacyReportInputSchema,
   ]),
@@ -735,13 +818,15 @@ const monthNames = [
 // missing, in plain words.
 export function reportFactCheck(
   input:
-    | ReportInput
+    | DraftInput
     | PreviousReportVariantInput
     | ReportBaseInput
     | LegacyReportInput,
   report: string,
 ): string[] {
   const missing: string[] = [];
+  // Record reviews decide no MMI date or impairment.
+  if ("variant" in input && input.variant === "record_review") return missing;
   const hasDate = (iso: string) => {
     const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
     const month = monthNames[m - 1]!;

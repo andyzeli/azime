@@ -3,7 +3,8 @@ import {
   caseReportResponseSchema,
   physicianSignatureName,
   type CaseReportResponse,
-  type ReportInput,
+  type DraftInput,
+  reportDate,
   type SaveCaseReportRequest,
 } from "@azime/contracts";
 import { db } from "../db/index.js";
@@ -37,7 +38,7 @@ export async function getLatestCaseReport(caseId: number) {
 }
 
 // Frozen before the model runs, so a failed generation still shows what it was given.
-export async function createCaseReport(caseId: number, input: ReportInput) {
+export async function createCaseReport(caseId: number, input: DraftInput) {
   return db.transaction(async (tx) => {
     await lockCase(tx, caseId);
     const [row] = await tx.insert(CaseReport).values({ caseId, input }).returning();
@@ -128,7 +129,7 @@ async function patientFor(tx: Executor, caseId: number) {
 
 async function reportPdf(
   tx: Executor,
-  row: { caseId: number; input: ReportInput; report: string },
+  row: { caseId: number; input: DraftInput; report: string },
   signature: Parameters<typeof renderReportPdf>[0]["signature"]
 ) {
   return renderReportPdf({
@@ -136,7 +137,7 @@ async function reportPdf(
     practice: await getPracticeSettings(tx),
     patient: {
       ...(await patientFor(tx, row.caseId)),
-      examinationDate: row.input.intro.examinationDate,
+      examinationDate: reportDate(row.input),
     },
     signature,
   });
@@ -205,7 +206,7 @@ export async function getCaseReportPdf(caseId: number, reportId: number) {
   const pdf =
     row.signedPdf ?? (await reportPdf(db, { ...row, report: row.report }, null));
   const { name, track } = await patientFor(db, caseId);
-  const date = row.input.intro.examinationDate;
+  const date = reportDate(row.input);
   const kind = track === "record_review" ? "Record Review" : "IME Report";
   return {
     pdf,

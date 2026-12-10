@@ -7,6 +7,7 @@ import {
   type ReportBaseInput,
   type ReportBaseQuestionnaire,
   type ReportTreatment,
+  type RegionOpinions,
 } from "@azime/contracts";
 import { questionnaireDefinitions } from "@azime/contracts";
 import type { WorkStatusHistoryEntry } from "../queries/workStatusHistory.js";
@@ -204,4 +205,41 @@ export function buildReportRegion(
       impairment: r.impairment,
     },
   };
+}
+
+// The report's treatment rows straight from a frozen reviewed analysis and the
+// physician's remaining-care decisions (record reviews; no legacy region in between).
+export function reportTreatments(
+  reviewed: PostExamInput["reviewedTreatmentAnalysis"],
+  remainingCare: RegionOpinions["remainingCare"],
+  label: (dx: string) => string,
+  categories: ReadonlyMap<string, string>,
+): ReportTreatment[] {
+  const candidates = new Set(
+    remainingCareCandidates(reviewed).map(({ treatment }) => treatment.id),
+  );
+  return reviewed.treatments.map((t) => {
+    const decision = candidates.has(t.id) ? remainingCare[t.id] : undefined;
+    return {
+      treatment: t.treatment,
+      category:
+        t.category ??
+        (t.treatmentId ? (categories.get(t.treatmentId) ?? null) : null),
+      documentedHistory: { status: t.recordStatus, detail: t.recordDetail },
+      reviewedAssessments: groupTreatmentAssessments(
+        t.assessments.map((a) => ({
+          diagnosis: label(a.canonicalDx),
+          applicability: a.applicability.value,
+          rationale: a.applicability.rationale,
+        })),
+      ),
+      exhaustion: { value: t.exhaustion.value, rationale: t.exhaustion.rationale },
+      physicianRecommendation: decision
+        ? {
+            disposition: decision.disposition,
+            note: decision.disposition === "not_recommended" ? decision.note : null,
+          }
+        : null,
+    };
+  });
 }

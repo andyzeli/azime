@@ -40,7 +40,7 @@ import type {
   AmaExaminationTask,
   CaseReportResponse,
   PracticeSettings as PracticeSettingsDoc,
-  ReportInput,
+  DraftInput,
   PatientQuestionnaireResponse,
   QuestionnaireScores,
   RecordDocumentMetadata,
@@ -597,7 +597,7 @@ export const CaseReport = pgTable(
     caseId: integer("case_id")
       .notNull()
       .references(() => PatientCase.id),
-    input: jsonb("input").$type<ReportInput>().notNull(),
+    input: jsonb("input").$type<DraftInput>().notNull(),
     report: text("report"),
     source: jsonb("source").$type<NonNullable<CaseReportResponse["source"]>>(),
     // 0 as drafted; each saved physician edit adds one.
