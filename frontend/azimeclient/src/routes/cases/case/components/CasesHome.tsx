@@ -105,7 +105,7 @@ function CasesHome() {
                       </Link>
                     </td>
                     <td className="px-3 py-3 text-slate-700">
-                      {patientCase.dateOfInjury ?? <span className="text-slate-400">—</span>}
+                      {patientCase.injuries.flatMap((i) => (i.date ? [i.date] : [])).join(", ") || <span className="text-slate-400">—</span>}
                     </td>
                     <td className="px-3 py-3">
                       {patientCase.regions.length ? (

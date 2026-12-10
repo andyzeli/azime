@@ -42,7 +42,7 @@ export function RemainingCare({
 }: {
   caseId: string;
   region: Region;
-  input: PostExamInput;
+  input: Pick<PostExamInput, "diagnoses" | "reviewedTreatmentAnalysis">;
   saved: CaseOpinionsResponse | null;
 }) {
   const { opinions, save, failed } = useRegionOpinions(caseId, region, saved);

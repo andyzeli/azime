@@ -203,9 +203,12 @@ const regionLabel = (region: Region) =>
 
 // First outstanding Analysis step across regions. Before the visit, review is optional and
 // the prep sheet is only suggested; after it, the assessment must be finished for pass 4.
+// Record reviews have no visit: they go straight to finishing the assessment, before
+// the record review analysis instead of the post-exam analysis.
 export function nextStep(
   regions: RegionWorkflow[],
-  visitSaved: boolean
+  visitSaved: boolean,
+  nextPass = "the post-exam analysis"
 ): NextStep | null {
   const plural = (n: number, one: string, many: string) =>
     `${n} ${n === 1 ? one : many}`;
@@ -232,14 +235,14 @@ export function nextStep(
           [
             (r) => r.undecided > 0,
             (r) => ({
-              message: `Decide ${plural(r.undecided, "diagnosis", "diagnoses")} (${regionLabel(r.region)}) before the post-exam analysis.`,
+              message: `Decide ${plural(r.undecided, "diagnosis", "diagnoses")} (${regionLabel(r.region)}) before ${nextPass}.`,
               region: r.region,
             }),
           ],
           [
             (r) => r.unreviewed > 0,
             (r) => ({
-              message: `${plural(r.unreviewed, "treatment", "treatments")} still unreviewed (${regionLabel(r.region)}) before the post-exam analysis.`,
+              message: `${plural(r.unreviewed, "treatment", "treatments")} still unreviewed (${regionLabel(r.region)}) before ${nextPass}.`,
               region: r.region,
             }),
           ],

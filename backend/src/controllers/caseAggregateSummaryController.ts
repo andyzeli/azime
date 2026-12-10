@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { db } from "../db/index.js";
 import { CaseProviderSummaries, CaseRecordsSummary } from "../db/schema.js";
@@ -70,7 +71,11 @@ export const caseAggregateSummaryController = {
           })
           .onConflictDoUpdate({
             target: CaseRecordsSummary.caseId,
-            set: { summary: aggregateSummary },
+            // A new id, so every analysis frozen on the old summary reads as stale.
+            set: {
+              summary: aggregateSummary,
+              id: sql`nextval(pg_get_serial_sequence('case_records_summary', 'id'))`,
+            },
           })
           .returning({ id: CaseRecordsSummary.id });
 

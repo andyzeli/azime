@@ -12,7 +12,8 @@ priorities using the provided schema and its field descriptions.
 
 INPUT DOMAIN ORIENTATION
 
-- caseContext: Case type, injury type, and date of injury, when available.
+- caseContext: Case type and injuries (date, type, description), in date order;
+  most cases have one.
 
 - scope: The region and diagnoses being evaluated. Focus on this scope; use other
   regions only when they help explain the scoped condition or function.

@@ -10,7 +10,7 @@ import {
   type AmaRowComponent,
   type AmaTableComponent,
   type Region,
-  type ReportInput,
+  type DraftInput,
 } from "@azime/contracts";
 import { freezeAmaFindings } from "../ama/findings.js";
 import { rateAmaRegion } from "../queries/amaRatingQueries.js";
@@ -21,7 +21,7 @@ import { answerResult, criterionLabel, isDerived, testName } from "./history.js"
 // reached and every criterion it met, then the regional and whole person values.
 export async function impairmentRatingMarkdown(
   caseId: number,
-  input: ReportInput,
+  input: DraftInput,
 ): Promise<string | null> {
   const whole =
     "whole_person_impairment" in input.discussion

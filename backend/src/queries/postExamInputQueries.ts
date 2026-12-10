@@ -132,8 +132,7 @@ export async function createPostExamInputSnapshot(
       const snapshot = buildPostExamInputSnapshot({
         caseContext: {
           caseType: patientCase.caseType,
-          injuryType: patientCase.injuryType,
-          dateOfInjury: patientCase.dateOfInjury,
+          injuries: patientCase.injuries,
         },
         region,
         caseSummary,

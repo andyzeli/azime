@@ -193,8 +193,7 @@ function reportBase(atMmi, rating, care) {
     schemaVersion: "report-v2",
     intro: {
       caseType: "IME",
-      injuryType: "specific",
-      dateOfInjury: null,
+      injuries: [{ id: "00000000-0000-4000-8000-000000000001", date: null, type: "specific", description: null }],
       examinationDate: "2026-10-23",
       impairmentRequested: rating,
     },

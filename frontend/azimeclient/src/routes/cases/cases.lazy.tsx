@@ -84,7 +84,7 @@ function CasesComponent() {
                     <span className="block truncate text-xs text-slate-500">
                       {[
                         caseTypes.find(({ value }) => value === caseItem.caseType)?.label,
-                        caseItem.dateOfInjury,
+                        caseItem.injuries.flatMap((i) => (i.date ? [i.date] : [])).join(", "),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

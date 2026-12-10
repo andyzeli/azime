@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   practiceSettingsSchema,
+  reportDate,
   saveCaseReportRequestSchema,
   signCaseReportRequestSchema,
 } from "@azime/contracts";
@@ -184,7 +185,7 @@ export const reportController = {
       const row = await createCaseReport(caseId, input);
       // Built from the case alongside the frozen input, before the slow drafting call,
       // so the rating printed matches the one the drafter was given.
-      const intro = await reportIntroMarkdown(caseId, input.intro.examinationDate);
+      const intro = await reportIntroMarkdown(caseId, reportDate(input));
       const rating = await impairmentRatingMarkdown(caseId, input);
       const documents = await documentsReviewedMarkdown(caseId);
       const { report, source } = await makeReportDraft(input);

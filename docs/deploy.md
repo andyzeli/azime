@@ -5,8 +5,129 @@ Login is IAP (Google sign-in in front of the whole service); the app has no auth
 Production lives in a **new project under the business Google account**. The personal
 project stays as dev.
 
-Run everything below in one terminal session so the variables carry through.
-Steps 1–6 are one-time setup. Step 7 is every deploy.
+How this file is laid out:
+
+- **Part 1: Every release.** Start here when shipping a change. Self-contained.
+- **Part 2: Operations.** Rollback, logs, database restore.
+- **Part 3: First-time setup.** Already done; kept for reference or rebuilding from scratch.
+
+Prod names (used everywhere below): project `azime-prod`, region `us-central1`,
+service `azime`, Cloud SQL instance `azime-db`, database password in
+`~/.config/azime/prod.env`.
+
+# Part 1: Every release
+
+Flow: branch → PR (CI builds + tests) → squash-merge → (migrations, if any) → deploy.
+
+## 1. Get main and point gcloud at prod
+
+```sh
+cd ~/Development/azime
+git checkout main && git pull
+git status            # must be clean; the deploy script refuses otherwise
+
+gcloud config configurations activate azime-prod
+gcloud config list    # account = business account, project = azime-prod
+# "Reauthentication required" anywhere below → gcloud auth login
+```
+
+## 2. Does this release have new migrations?
+
+New migrations are new `backend/drizzle/NNNN_*.sql` files since the last deploy:
+
+```sh
+LAST=$(gcloud run services describe azime --region=us-central1 --format='value(metadata.labels.commit)')
+git diff --name-only $LAST HEAD -- backend/drizzle/*.sql
+```
+
+Nothing printed → skip to step 4. (If `LAST` is empty, read the PR descriptions instead.)
+
+## 3. Run migrations through a tunnel
+
+Terminal 2 (leave it running):
+
+```sh
+cloud-sql-proxy --gcloud-auth azime-prod:us-central1:azime-db --port 5433
+```
+
+Wait for `ready for new connections`. Then in terminal 1, from the repo root:
+
+```sh
+source ~/.config/azime/prod.env     # loads DB_PASS
+DATABASE_URL=postgresql://azime:${DB_PASS}@localhost:5433/azime pnpm --filter backend migrate
+```
+
+Setting `DATABASE_URL` on the same line keeps it out of your shell, so later local
+dev can't accidentally point at prod. When `migrate` finishes, stop the proxy (Ctrl-C).
+
+Never `drizzle-kit push` against prod. Migrations are generated locally with
+`pnpm --filter backend generate` and committed in the PR.
+
+Migrations should be additive (add now, drop in a later release) so the running
+revision keeps working until the deploy lands and rollback stays instant. If a release
+does drop or rename something, deploy right after migrating; the app is broken in between.
+
+## 4. Deploy
+
+```sh
+./scripts/deploy.sh
+```
+
+It checks you're on a clean `main` matching `origin/main`, builds locally to fail fast,
+then Cloud Build builds the `Dockerfile` remotely (no local Docker) and Cloud Run
+switches traffic to the new revision. Takes a few minutes.
+
+## 5. Check it
+
+- [ ] Open the app and load a case.
+- [ ] `<app URL>/api/health` returns `{"ok":true}`.
+- [ ] Errors? `gcloud run services logs read azime --region=us-central1 --limit=100`
+      — and roll back (Part 2) if it's bad.
+
+## Changing env vars or AI models
+
+Non-secret env vars live in `deploy/env.prod.yaml` (committed; every deploy replaces the
+whole set with that file). It lists every AI pass with its Gemini, OpenAI and Claude
+settings; switch a pass by changing its `*_PROVIDER` and redeploying. Record extraction
+(pass 1) is Gemini only. Secrets go in Secret Manager + `--set-secrets`, never in the YAML. Ship it like any release (PR → merge → step 4).
+
+For reference, the command the script runs:
+
+```sh
+gcloud beta run deploy $SERVICE --source . --region=$REGION \
+  --service-account=$SA \
+  --add-cloudsql-instances=${PROJECT_ID}:${REGION}:${SQL_INSTANCE} \
+  --set-secrets=DATABASE_URL=database-url:latest,OPENAI_API_KEY=openai-api-key:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest \
+  --env-vars-file=deploy/env.prod.yaml \
+  --timeout=3600 --memory=1Gi --max-instances=2 \
+  --no-allow-unauthenticated --iap
+```
+
+
+# Part 2: Operations
+
+Rollback = shift traffic to the previous revision (no rebuild). If the bad release ran
+a non-additive migration, the old revision may not work against the new schema.
+
+```sh
+gcloud config configurations activate azime-prod
+gcloud run revisions list --service=azime --region=us-central1
+gcloud run services update-traffic azime --region=us-central1 --to-revisions=REVISION_NAME=100
+# the next ./scripts/deploy.sh moves traffic back to latest (--to-latest)
+```
+
+Or in the console: Cloud Run → `azime` → Revisions → route 100% to the previous revision.
+
+Logs: `gcloud run services logs read azime --region=us-central1 --limit=100`
+
+Restore the database: Console → SQL → `azime-db` → Backups → restore (or point-in-time
+clone to a new instance, then repoint the `database-url` secret and redeploy).
+
+Back to personal dev gcloud: `gcloud config configurations activate default`.
+
+# Part 3: First-time setup (done)
+
+Run steps 0–9 once, in one terminal session so the variables carry through.
 
 ## 0. Before you start (console, not gcloud)
 
@@ -102,26 +223,17 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
 
 ## 5. Migrations + reference data (from your laptop)
 
-In a second terminal, open a tunnel to the database:
-
-```sh
-cloud-sql-proxy --gcloud-auth ${PROJECT_ID}:${REGION}:${SQL_INSTANCE} --port 5433
-```
-
-Back in the first terminal (from the repo root, after `source ~/.config/azime/prod.env`). Order matters: the general
-reference import validates its AMA row references.
+Open the tunnel and run `migrate` exactly as in Part 1 step 3, then, with the tunnel
+still open, load the reference data. Order matters: the general reference import
+validates its AMA row references.
 
 ```sh
 export DATABASE_URL=postgresql://azime:${DB_PASS}@localhost:5433/azime
-pnpm --filter backend migrate
 pnpm --filter backend ama:import
 pnpm --filter backend ama:tables:import
 pnpm --filter backend reference-data:import
 unset DATABASE_URL   # so local dev doesn't point at prod
 ```
-
-Never `drizzle-kit push` against prod. Schema changes = `pnpm --filter backend generate`,
-commit the SQL, then rerun `migrate` through the proxy.
 
 ## 6. IAP service agent
 
@@ -129,42 +241,9 @@ commit the SQL, then rerun `migrate` through the proxy.
 gcloud beta services identity create --service=iap.googleapis.com --project=$PROJECT_ID
 ```
 
-## 7. Deploy (every release)
+## 7. First deploy
 
-Release flow: branch → PR (CI builds + tests) → squash-merge → if the release has a
-new migration, run step 5's `migrate` through the proxy → `./scripts/deploy.sh`.
-
-The script refuses to run unless you're on a clean `main` matching `origin/main`,
-builds locally to fail fast, then runs the command below with the commit SHA as a
-revision label. Cloud Build builds the `Dockerfile` remotely; no local Docker needed.
-
-Keep migrations additive (add now, drop in a later release) so the previous revision
-still works against the new schema and rollback stays instant.
-
-Rollback = shift traffic to the previous revision (no rebuild):
-
-```sh
-gcloud run revisions list --service=$SERVICE --region=$REGION
-gcloud run services update-traffic $SERVICE --region=$REGION --to-revisions=REVISION_NAME=100
-# the next ./scripts/deploy.sh moves traffic back to latest (--to-latest)
-```
-
-The command the script runs:
-
-```sh
-gcloud beta run deploy $SERVICE --source . --region=$REGION \
-  --service-account=$SA \
-  --add-cloudsql-instances=${PROJECT_ID}:${REGION}:${SQL_INSTANCE} \
-  --set-secrets=DATABASE_URL=database-url:latest,OPENAI_API_KEY=openai-api-key:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest \
-  --env-vars-file=deploy/env.prod.yaml \
-  --timeout=3600 --memory=1Gi --max-instances=2 \
-  --no-allow-unauthenticated --iap
-```
-
-Non-secret env vars live in `deploy/env.prod.yaml` (committed; every deploy replaces the
-whole set with that file). It lists every AI pass with its Gemini, OpenAI and Claude
-settings; switch a pass by changing its `*_PROVIDER` and redeploying. Record extraction
-(pass 1) is Gemini only. Secrets go in Secret Manager + `--set-secrets`, never in the YAML.
+`./scripts/deploy.sh` (see Part 1 step 4).
 
 ## 8. One-time after the first deploy
 
@@ -221,10 +300,3 @@ is 403. It trusts IAP's `x-goog-authenticated-user-email` header without verifyi
 signed `x-goog-iap-jwt-assertion`: only IAP has `run.invoker` (plus project owners,
 who already have full access), so nobody else can reach the service to forge it. If
 that ever changes (e.g. `--allow-unauthenticated`, a load balancer), add JWT verification.
-
-## Recovery
-
-- Restore: Console → SQL → `azime-db` → Backups → restore (or point-in-time clone to a
-  new instance, then repoint the `database-url` secret and redeploy).
-- Rollback a bad deploy: Console → Cloud Run → `azime` → Revisions → route 100% to the
-  previous revision.

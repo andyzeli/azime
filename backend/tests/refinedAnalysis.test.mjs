@@ -18,8 +18,7 @@ function fixture() {
   return {
     caseContext: {
       caseType: "IME",
-      injuryType: "specific",
-      dateOfInjury: "2026-01-01",
+      injuries: [{ id: "00000000-0000-4000-8000-000000000001", date: "2026-01-01", type: "specific", description: null }],
     },
     scope: { region: "lumbar_spine", diagnoses: ["strain", "disc_herniation"] },
     diagnoses: {

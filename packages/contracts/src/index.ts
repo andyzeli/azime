@@ -22,3 +22,4 @@ export * from "./questionnaires.js";
 export * from "./contacts.js";
 export * from "./practice.js";
 export * from "./recordLabels.js";
+export * from "./recordReviewAnalysis.js";

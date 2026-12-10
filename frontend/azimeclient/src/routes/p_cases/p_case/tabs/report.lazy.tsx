@@ -6,6 +6,8 @@ import {
   reportVariantLabels,
   supportedRegions,
   type CaseReportResponse,
+  type DraftInput,
+  type RecordReviewReportInput,
   type ReportBlocker,
   type ReportDiscussionRegion,
   type ReportInput,
@@ -142,7 +144,11 @@ function Tab() {
             Could not assemble the report input.
           </p>
         ) : data.input ? (
-          <Builder input={data.input} />
+          data.input.variant === "record_review" ? (
+            <RecordReviewBuilder input={data.input} />
+          ) : (
+            <Builder input={data.input} />
+          )
         ) : (
           <Blockers caseId={caseId} blockers={data.blockers} />
         )}
@@ -535,13 +541,7 @@ function BlockerLink({
 }
 
 function Builder({ input }: { input: ReportInput }) {
-  const {
-    intro,
-    background,
-    historyOfPresentIllness: hpi,
-    examination,
-    discussion,
-  } = input;
+  const { intro, examination, discussion } = input;
   return (
     <>
       <Section n={1} title="Intro" hint="Templated from the case facts">
@@ -549,8 +549,14 @@ function Builder({ input }: { input: ReportInput }) {
           items={[
             ["Report", reportVariantLabels[input.variant]],
             ["Case type", intro.caseType ? words(intro.caseType) : "—"],
-            ["Injury", words(intro.injuryType)],
-            ["Date of injury", intro.dateOfInjury ?? "—"],
+            [
+              intro.injuries.length > 1 ? "Injuries" : "Injury",
+              intro.injuries
+                .map((i) =>
+                  [i.date ?? "Date unknown", words(i.type), i.description].filter(Boolean).join(", "),
+                )
+                .join("; ") || "—",
+            ],
             ["Examination", intro.examinationDate],
             [
               "Impairment rating",
@@ -560,109 +566,7 @@ function Builder({ input }: { input: ReportInput }) {
         />
       </Section>
 
-      <Section
-        n={2}
-        title="Background"
-        hint="Past medical history comes from the visit note"
-      >
-        <Sub title="Medications documented in records">
-          {background.recordedMedications.length ? (
-            <ul className="grid gap-0.5">
-              {background.recordedMedications.map((m) => (
-                <li key={m.medication}>
-                  <b>{m.medication}</b> {m.doses.join(", ")}{" "}
-                  <span className="text-slate-500">
-                    · {dateRange(m.firstDate, m.lastDate)} · last{" "}
-                    {m.lastAction.toLowerCase()}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <None />
-          )}
-        </Sub>
-        <Sub title="Psychosocial">
-          {background.psychosocialFactors ?? <None />}
-        </Sub>
-      </Section>
-
-      <Section
-        n={3}
-        title="Chief complaint and history of present illness"
-        hint="Chief complaint comes from the visit note"
-      >
-        <Sub title="Incident">{hpi.incidentNarrative || <None />}</Sub>
-        <Sub title="Summary">{hpi.caseWideSummary}</Sub>
-      </Section>
-
-      <Section n={4} title="Imaging reviews">
-        {input.imaging.length ? (
-          <ul className="grid gap-1.5">
-            {input.imaging.map((s, i) => (
-              <li key={i}>
-                <b>
-                  {s.modality} {s.bodySite}
-                </b>{" "}
-                <span className="text-slate-500">· {s.date ?? "undated"}</span>
-                <div className="text-slate-600">{s.impression.join(" ")}</div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <None />
-        )}
-      </Section>
-
-      <Section n={5} title="Work status history">
-        {input.workStatus.length ? (
-          <ul className="grid gap-1.5">
-            {input.workStatus.map((w, i) => (
-              <li key={i}>
-                <b>{words(w.status)}</b>{" "}
-                <span className="text-slate-500">
-                  · documented {w.documentedOn ?? "undated"}
-                </span>
-                {w.restrictions.length ? (
-                  <div className="text-slate-600">
-                    {w.restrictions.join("; ")}
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <None />
-        )}
-      </Section>
-
-      <Section n={6} title="Diagnoses">
-        {input.diagnoses.map(({ region, diagnoses }) => (
-          <Sub key={region} title={regionLabel(region)}>
-            <ul className="grid gap-0.5">
-              {diagnoses.map((d) => (
-                <li key={d.label} className="flex items-baseline gap-2">
-                  <Badge
-                    className={
-                      d.status === "supported"
-                        ? "bg-green-100 text-green-800"
-                        : "bg-slate-100 text-slate-600"
-                    }
-                  >
-                    {d.status === "supported" ? "Supported" : "Not supported"}
-                  </Badge>
-                  <span>
-                    {d.label}
-                    {d.reason ? (
-                      <span className="text-slate-500"> · {d.reason}</span>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Sub>
-        ))}
-      </Section>
+      <RecordSections input={input} />
 
       <Section n={7} title="Today's examination" hint={examination.date}>
         <Sub title="Visit note">
@@ -766,11 +670,6 @@ function Builder({ input }: { input: ReportInput }) {
 
 function DiscussionRegion({ r }: { r: ReportDiscussionRegion }) {
   const { mmi, causation, impairment } = r.physicianDecisions;
-  const trajectory = {
-    subjective: r.patient_subjective_trajectory,
-    objective: r.patient_objective_trajectory,
-    functional: r.patient_functional_trajectory,
-  };
   return (
     <div className="rounded-lg border border-slate-200 px-3 py-2.5">
       <div className="mb-1.5 flex items-baseline gap-2">
@@ -779,128 +678,8 @@ function DiscussionRegion({ r }: { r: ReportDiscussionRegion }) {
         </span>
       </div>
       <div className="grid gap-2.5">
-        {r.care_marked_inappropriate ? (
-          <Sub
-            title={`Care marked inappropriate (${r.care_marked_inappropriate.length})`}
-          >
-            {r.care_marked_inappropriate.length ? (
-              <ul className="grid gap-2">
-                {r.care_marked_inappropriate.map((t, i) => (
-                  <li key={i}>
-                    <b>{t.treatment}</b>
-                    {t.category ? ` · ${t.category}` : ""}
-                    <div>{t.diagnoses_considered.join(", ")}</div>
-                    <div className="text-slate-600">
-                      {words(t.decision_basis)} ·{" "}
-                      {t.inappropriateness_rationale || "No rationale supplied"}
-                    </div>
-                    <div className="text-slate-500">
-                      Records: {t.documentedHistory.status ?? "Not documented"}
-                      {t.documentedHistory.detail
-                        ? ` · ${t.documentedHistory.detail}`
-                        : ""}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="text-slate-500">
-                No treatments meet this section’s criteria.
-              </span>
-            )}
-          </Sub>
-        ) : null}
-        {r.care_marked_exhausted ? (
-          <Sub
-            title={`Care marked exhausted (${r.care_marked_exhausted.length})`}
-          >
-            {r.care_marked_exhausted.length ? (
-              <ul className="grid gap-2">
-                {r.care_marked_exhausted.map((t, i) => (
-                  <li key={i}>
-                    <b>{t.treatment}</b>
-                    {t.category ? ` · ${t.category}` : ""}
-                    <div>
-                      {t.diagnoses_addressed.join(", ") ||
-                        "No applicable diagnosis supplied"}
-                    </div>
-                    <div className="text-slate-600">
-                      {t.exhaustion_rationale}
-                    </div>
-                    <div className="text-slate-500">
-                      Records: {t.documentedHistory.status ?? "Not documented"}
-                      {t.documentedHistory.detail
-                        ? ` · ${t.documentedHistory.detail}`
-                        : ""}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="text-slate-500">
-                No treatments marked exhausted.
-              </span>
-            )}
-          </Sub>
-        ) : null}
-        {(
-          [
-            ["Remaining curative care", r.remaining_curative_care],
-            ["Remaining maintenance care", r.remaining_maintenance_care],
-          ] as const
-        ).map(([title, care]) =>
-          care ? (
-            <Sub key={title} title={`${title} (${care.length})`}>
-              {care.length ? (
-                <ul className="grid gap-2">
-                  {care.map((t, i) => (
-                    <li key={i}>
-                      <b>{t.treatment}</b>
-                      {t.category ? ` · ${t.category}` : ""}
-                      <div className="text-slate-500">
-                        Records:{" "}
-                        {t.documentedHistory.status ?? "Not documented"}
-                        {t.documentedHistory.detail
-                          ? ` · ${t.documentedHistory.detail}`
-                          : ""}
-                      </div>
-                      {t.applicability_rationales.map((a, j) => (
-                        <div key={j}>
-                          <b>{a.diagnosis}:</b>{" "}
-                          {a.applicability
-                            ? `${words(a.applicability)} · `
-                            : ""}
-                          {a.rationale}
-                        </div>
-                      ))}
-                      <div>
-                        {words(t.exhaustion_status)}: {t.exhaustion_rationale}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-slate-500">None recommended.</span>
-              )}
-            </Sub>
-          ) : null
-        )}
-        <Sub title="Earlier trajectory analysis">
-          <ul className="grid gap-0.5">
-            {(["subjective", "functional", "objective"] as const).map((k) => (
-              <li key={k}>
-                <b className="capitalize">{k}</b>: {trajectory[k].direction}
-                <span className="text-slate-500">
-                  {" "}
-                  · {trajectory[k].evidenceQuality} evidence
-                </span>
-                <div className="text-slate-600">
-                  {trajectory[k].interpretation}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Sub>
+        <CareSections r={r} />
+        <Trajectory r={r} />
         <Sub title="Causation">
           <ul className="grid gap-0.5">
             {causation.map((c) => (
@@ -947,6 +726,408 @@ function DiscussionRegion({ r }: { r: ReportDiscussionRegion }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function RecordSections({
+  input,
+}: {
+  input: Pick<
+    DraftInput,
+    "background" | "historyOfPresentIllness" | "imaging" | "workStatus" | "diagnoses"
+  >;
+}) {
+  const { background, historyOfPresentIllness: hpi } = input;
+  return (
+    <>
+      <Section
+        n={2}
+        title="Background"
+        hint={
+          "pastMedicalHistory" in background
+            ? undefined
+            : "Past medical history comes from the visit note"
+        }
+      >
+        <Sub title="Medications documented in records">
+          {background.recordedMedications.length ? (
+            <ul className="grid gap-0.5">
+              {background.recordedMedications.map((m) => (
+                <li key={m.medication}>
+                  <b>{m.medication}</b> {m.doses.join(", ")}{" "}
+                  <span className="text-slate-500">
+                    · {dateRange(m.firstDate, m.lastDate)} · last{" "}
+                    {m.lastAction.toLowerCase()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <None />
+          )}
+        </Sub>
+        {"pastMedicalHistory" in background ? (
+          <Sub title="Past medical history in records">
+            {background.pastMedicalHistory.length ? (
+              <ul className="grid gap-1">
+                {background.pastMedicalHistory.map((h, i) => (
+                  <li key={i}>
+                    <span className="text-slate-500">
+                      {[h.date ?? "undated", h.providerName]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <div>{h.history}</div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <None />
+            )}
+          </Sub>
+        ) : null}
+        <Sub title="Psychosocial">
+          {background.psychosocialFactors ?? <None />}
+        </Sub>
+      </Section>
+
+      <Section
+        n={3}
+        title="Chief complaint and history of present illness"
+        hint={
+          "pastMedicalHistory" in background
+            ? undefined
+            : "Chief complaint comes from the visit note"
+        }
+      >
+        <Sub title="Incident">{hpi.incidentNarrative || <None />}</Sub>
+        <Sub title="Summary">{hpi.caseWideSummary}</Sub>
+      </Section>
+
+      <Section n={4} title="Imaging reviews">
+        {input.imaging.length ? (
+          <ul className="grid gap-1.5">
+            {input.imaging.map((s, i) => (
+              <li key={i}>
+                <b>
+                  {s.modality} {s.bodySite}
+                </b>{" "}
+                <span className="text-slate-500">· {s.date ?? "undated"}</span>
+                <div className="text-slate-600">{s.impression.join(" ")}</div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <None />
+        )}
+      </Section>
+
+      <Section n={5} title="Work status history">
+        {input.workStatus.length ? (
+          <ul className="grid gap-1.5">
+            {input.workStatus.map((w, i) => (
+              <li key={i}>
+                <b>{words(w.status)}</b>{" "}
+                <span className="text-slate-500">
+                  · documented {w.documentedOn ?? "undated"}
+                </span>
+                {w.restrictions.length ? (
+                  <div className="text-slate-600">
+                    {w.restrictions.join("; ")}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <None />
+        )}
+      </Section>
+
+      <Section n={6} title="Diagnoses">
+        {input.diagnoses.map(({ region, diagnoses }) => (
+          <Sub key={region} title={regionLabel(region)}>
+            <ul className="grid gap-0.5">
+              {diagnoses.map((d) => (
+                <li key={d.label} className="flex items-baseline gap-2">
+                  <Badge
+                    className={
+                      d.status === "supported"
+                        ? "bg-green-100 text-green-800"
+                        : "bg-slate-100 text-slate-600"
+                    }
+                  >
+                    {d.status === "supported" ? "Supported" : "Not supported"}
+                  </Badge>
+                  <span>
+                    {d.label}
+                    {d.reason ? (
+                      <span className="text-slate-500"> · {d.reason}</span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Sub>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+type CareRegion = Pick<
+  ReportDiscussionRegion,
+  | "care_marked_inappropriate"
+  | "care_marked_exhausted"
+  | "remaining_curative_care"
+  | "remaining_maintenance_care"
+>;
+
+function CareSections({ r }: { r: CareRegion }) {
+  return (
+    <>
+      {r.care_marked_inappropriate ? (
+        <Sub
+          title={`Care marked inappropriate (${r.care_marked_inappropriate.length})`}
+        >
+          {r.care_marked_inappropriate.length ? (
+            <ul className="grid gap-2">
+              {r.care_marked_inappropriate.map((t, i) => (
+                <li key={i}>
+                  <b>{t.treatment}</b>
+                  {t.category ? ` · ${t.category}` : ""}
+                  <div>{t.diagnoses_considered.join(", ")}</div>
+                  <div className="text-slate-600">
+                    {words(t.decision_basis)} ·{" "}
+                    {t.inappropriateness_rationale || "No rationale supplied"}
+                  </div>
+                  <div className="text-slate-500">
+                    Records: {t.documentedHistory.status ?? "Not documented"}
+                    {t.documentedHistory.detail
+                      ? ` · ${t.documentedHistory.detail}`
+                      : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-slate-500">
+              No treatments meet this section’s criteria.
+            </span>
+          )}
+        </Sub>
+      ) : null}
+      {r.care_marked_exhausted ? (
+        <Sub
+          title={`Care marked exhausted (${r.care_marked_exhausted.length})`}
+        >
+          {r.care_marked_exhausted.length ? (
+            <ul className="grid gap-2">
+              {r.care_marked_exhausted.map((t, i) => (
+                <li key={i}>
+                  <b>{t.treatment}</b>
+                  {t.category ? ` · ${t.category}` : ""}
+                  <div>
+                    {t.diagnoses_addressed.join(", ") ||
+                      "No applicable diagnosis supplied"}
+                  </div>
+                  <div className="text-slate-600">
+                    {t.exhaustion_rationale}
+                  </div>
+                  <div className="text-slate-500">
+                    Records: {t.documentedHistory.status ?? "Not documented"}
+                    {t.documentedHistory.detail
+                      ? ` · ${t.documentedHistory.detail}`
+                      : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-slate-500">
+              No treatments marked exhausted.
+            </span>
+          )}
+        </Sub>
+      ) : null}
+      {(
+        [
+          ["Remaining curative care", r.remaining_curative_care],
+          ["Remaining maintenance care", r.remaining_maintenance_care],
+        ] as const
+      ).map(([title, care]) =>
+        care ? (
+          <Sub key={title} title={`${title} (${care.length})`}>
+            {care.length ? (
+              <ul className="grid gap-2">
+                {care.map((t, i) => (
+                  <li key={i}>
+                    <b>{t.treatment}</b>
+                    {t.category ? ` · ${t.category}` : ""}
+                    <div className="text-slate-500">
+                      Records:{" "}
+                      {t.documentedHistory.status ?? "Not documented"}
+                      {t.documentedHistory.detail
+                        ? ` · ${t.documentedHistory.detail}`
+                        : ""}
+                    </div>
+                    {t.applicability_rationales.map((a, j) => (
+                      <div key={j}>
+                        <b>{a.diagnosis}:</b>{" "}
+                        {a.applicability
+                          ? `${words(a.applicability)} · `
+                          : ""}
+                        {a.rationale}
+                      </div>
+                    ))}
+                    <div>
+                      {words(t.exhaustion_status)}: {t.exhaustion_rationale}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-slate-500">None recommended.</span>
+            )}
+          </Sub>
+        ) : null
+      )}
+    </>
+  );
+}
+
+type TrajectoryRegion = Pick<
+  ReportDiscussionRegion,
+  | "patient_subjective_trajectory"
+  | "patient_objective_trajectory"
+  | "patient_functional_trajectory"
+>;
+
+function Trajectory({
+  r,
+  title = "Earlier trajectory analysis",
+}: {
+  r: TrajectoryRegion;
+  title?: string;
+}) {
+  const trajectory = {
+    subjective: r.patient_subjective_trajectory,
+    objective: r.patient_objective_trajectory,
+    functional: r.patient_functional_trajectory,
+  };
+  return (
+    <Sub title={title}>
+      <ul className="grid gap-0.5">
+        {(["subjective", "functional", "objective"] as const).map((k) => (
+          <li key={k}>
+            <b className="capitalize">{k}</b>: {trajectory[k].direction}
+            <span className="text-slate-500">
+              {" "}
+              · {trajectory[k].evidenceQuality} evidence
+            </span>
+            <div className="text-slate-600">
+              {trajectory[k].interpretation}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Sub>
+  );
+}
+
+function RecordReviewBuilder({ input }: { input: RecordReviewReportInput }) {
+  const { intro, discussion } = input;
+  return (
+    <>
+      <Section n={1} title="Intro" hint="Templated from the case facts">
+        <Facts
+          items={[
+            ["Report", "Record review"],
+            ["Case type", intro.caseType ? words(intro.caseType) : "—"],
+            [
+              intro.injuries.length > 1 ? "Injuries" : "Injury",
+              intro.injuries
+                .map((i) =>
+                  [i.date ?? "Date unknown", words(i.type), i.description].filter(Boolean).join(", "),
+                )
+                .join("; ") || "—",
+            ],
+            ["Date of review", intro.reviewDate],
+          ]}
+        />
+      </Section>
+
+      <RecordSections input={input} />
+
+      <Section n={7} title="Discussion">
+        {discussion.regions.map((r) => (
+          <div key={r.region} className="rounded-lg border border-slate-200 px-3 py-2.5">
+            <div className="mb-1.5 text-[12.5px] font-semibold">
+              {regionLabel(r.region)}
+            </div>
+            <div className="grid gap-2.5">
+              <CareSections r={r} />
+              <Trajectory r={r} title="Trajectory through the last record" />
+              <Sub title="Residual status">{r.residual_status}</Sub>
+              {r.injuries.map((injury, i) => (
+                <Sub
+                  key={i}
+                  title={`Injury · ${injury.date ?? "date unknown"}${injury.description ? ` · ${injury.description}` : ""}`}
+                >
+                  <div className="text-slate-600">Before: {injury.before}</div>
+                  <div className="text-slate-600">After: {injury.after}</div>
+                  {(
+                    [
+                      ["Supporting", injury.supporting_evidence],
+                      ["Opposing", injury.opposing_evidence],
+                    ] as const
+                  ).map(([title, items]) =>
+                    items.length ? (
+                      <div key={title} className="mt-1">
+                        <span className="text-slate-500">{title} evidence</span>
+                        <ul className="list-disc space-y-0.5 pl-4 text-slate-600">
+                          {items.map((e) => (
+                            <li key={e}>{e}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null
+                  )}
+                  <ul className="mt-1 grid gap-0.5">
+                    {injury.causation.map((c) => (
+                      <li key={c.diagnosis}>
+                        <b>{c.diagnosis}</b>: {relationshipLabel[c.relationship]}
+                        {c.aggravation ? `, ${c.aggravation}` : ""}
+                        {c.note ? (
+                          <span className="text-slate-500"> · {c.note}</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </Sub>
+              ))}
+              {r.physician_context ? (
+                <Sub title="Physician context">
+                  <p className="whitespace-pre-wrap">{r.physician_context}</p>
+                </Sub>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section n={8} title="Referral questions" hint="Answered in the draft">
+        {input.referralQuestions.length ? (
+          <ol className="list-decimal space-y-0.5 pl-4">
+            {input.referralQuestions.map((q, i) => (
+              <li key={i}>{q}</li>
+            ))}
+          </ol>
+        ) : (
+          <span className="text-slate-400">None.</span>
+        )}
+      </Section>
+    </>
   );
 }
 

@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import {
   caseProviderListSchema,
   caseProviderSchema,
-  caseInjuryDetailsSchema,
+  updateCaseDetailsSchema,
   caseSummaryResponseSchema,
   caseSummaryCardResponseSchema,
   refinedAnalysisResponseSchema,
@@ -15,6 +15,8 @@ import {
   type Region,
   type StoredCaseClinicalSummary,
   type CaseInjuryDetails,
+  type CaseTrack,
+  type UpdateCaseDetails,
   type CaseProviderDto,
   type CreateCaseProviderInput,
   type SavePhysicianSteeringRequest,
@@ -26,6 +28,9 @@ import {
   canonicalDiagnosisListSchema,
   saveVisitDocumentationRequestSchema,
   generatePostExamAnalysisRequestSchema,
+  generateRecordReviewAnalysisRequestSchema,
+  recordReviewAnalysisResponseSchema,
+  takeRecordReviewSnapshotRequestSchema,
   postExamAnalysisResponseSchema,
   type SaveVisitDocumentationRequest,
   type AmaCandidatesRequest,
@@ -69,6 +74,7 @@ export type DbPatientCase = {
   caseContact: Partial<CaseContactDto>;
   caseType: string | null;
   status: string | null;
+  track: CaseTrack;
   amaMode: AmaMode;
   referralQuestions: string[];
 } & CaseInjuryDetails;
@@ -155,13 +161,13 @@ export const createCase = async (newcase: NewPatientCase) =>
     .post<{ id: number }>(`${API_BASE_URL}/cases`, newcase)
     .then((response) => response.data);
 
-export const updateCaseInjuryDetails = async (
+export const updateCaseDetails = async (
   caseId: string,
-  input: CaseInjuryDetails
+  input: UpdateCaseDetails
 ) =>
   axios
     .put<unknown>(`${API_BASE_URL}/cases/${caseId}`, input)
-    .then((response) => caseInjuryDetailsSchema.parse(response.data));
+    .then((response) => updateCaseDetailsSchema.parse(response.data));
 
 export const updateAmaMode = async (caseId: string, amaMode: AmaMode) =>
   axios
@@ -805,3 +811,35 @@ export const runPostExamAnalysis = async (caseId: string, region: Region) =>
     region,
     (await takePostExamSnapshot(caseId, region)).id
   );
+
+export const recordReviewAnalysisQueryOptions = (caseId: string, region: Region) =>
+  queryOptions({
+    queryKey: ["recordReviewAnalysis", { caseId, region }],
+    queryFn: () =>
+      axios
+        .get<unknown>(`${API_BASE_URL}/cases/${caseId}/record-review-analysis/${region}`)
+        .then((response) => recordReviewAnalysisResponseSchema.nullable().parse(response.data)),
+  });
+
+// Freezes the current inputs with the physician's context, then runs the record-review
+// analysis on them. The snapshot is kept even if the run fails.
+export const runRecordReviewAnalysis = async (
+  caseId: string,
+  region: Region,
+  physicianContext: string | null
+) => {
+  const base = `${API_BASE_URL}/cases/${caseId}/record-review-analysis/${region}`;
+  const snapshot = recordReviewAnalysisResponseSchema.parse(
+    (
+      await axios.post<unknown>(
+        `${base}/snapshot`,
+        takeRecordReviewSnapshotRequestSchema.parse({ physicianContext })
+      )
+    ).data
+  );
+  const response = await axios.post<unknown>(
+    base,
+    generateRecordReviewAnalysisRequestSchema.parse({ snapshotId: snapshot.id })
+  );
+  return recordReviewAnalysisResponseSchema.parse(response.data);
+};

@@ -71,18 +71,19 @@ export function CaseFacts({ patientCase }: { patientCase: DbPatientCase }) {
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const questions = patientCase.referralQuestions;
   const contact = patientCase.caseContact;
+  const injuryDates = patientCase.injuries.flatMap((i) => (i.date ? [i.date] : []));
 
   return (
     <div className="flex min-w-0 items-center gap-4 overflow-hidden border-l border-slate-200 pl-4">
       <Fact icon={<CalendarDays className="size-3.5" />} title="Date of injury">
         <span className="text-slate-500">DOI</span>
-        {patientCase.dateOfInjury ? (
+        {injuryDates.length ? (
           <>
             <span className="font-medium">
-              {formatDate(patientCase.dateOfInjury)}
+              {injuryDates.map(formatDate).join(", ")}
             </span>
             <span className="text-slate-400">
-              · {sinceInjury(patientCase.dateOfInjury)}
+              · {sinceInjury(injuryDates[0]!)}
             </span>
           </>
         ) : (

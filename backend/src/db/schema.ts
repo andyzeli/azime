@@ -30,13 +30,17 @@ import type {
   VisitDocumentation,
   PostExamInputSnapshot,
   StoredPostExamAnalysis,
+  RecordReviewInputSnapshot,
+  StoredRecordReviewAnalysis,
   AmaMode,
+  CaseInjury,
+  CaseTrack,
   AmaQuestion,
   AmaEntry,
   AmaExaminationTask,
   CaseReportResponse,
   PracticeSettings as PracticeSettingsDoc,
-  ReportInput,
+  DraftInput,
   PatientQuestionnaireResponse,
   QuestionnaireScores,
   RecordDocumentMetadata,
@@ -80,11 +84,10 @@ export const PatientCase = pgTable("patientcase", {
   caseContact: integer("case_contact").references(() => CaseContacts.id),
   caseType: varchar("case_type", { length: 255 }),
   caseStatus: varchar("case_status", { length: 255 }),
-  injuryType: varchar("injury_type", { length: 50 })
-    .$type<"specific" | "cumulative" | "undetermined">()
-    .notNull()
-    .default("specific"),
-  dateOfInjury: date("date_of_injury"),
+  // Exam or record review; decides which tabs and report the case gets.
+  track: varchar("track", { length: 20 }).$type<CaseTrack>().notNull().default("exam"),
+  // Date order; most cases have one.
+  injuries: jsonb("injuries").$type<CaseInjury[]>().notNull().default([]),
   dateOfBirth: date("date_of_birth"),
   claimNumber: varchar("claim_number", { length: 100 }),
   employer: varchar("employer", { length: 255 }),
@@ -330,6 +333,34 @@ export type CasePostExamAnalysis = InferSelectModel<
   typeof CasePostExamAnalysis
 >;
 
+// Record-review sibling of CasePostExamAnalysis: same lifecycle (snapshot, then analysis).
+export const CaseRecordReviewAnalysis = pgTable(
+  "case_record_review_analysis",
+  {
+    id: serial("id").primaryKey(),
+    caseId: integer("case_id")
+      .notNull()
+      .references(() => PatientCase.id),
+    region: text("region").$type<Region>().notNull(),
+    inputSnapshot: jsonb("input_snapshot")
+      .$type<RecordReviewInputSnapshot>()
+      .notNull(),
+    analysis: jsonb("analysis").$type<StoredRecordReviewAnalysis>(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    caseRegionIdx: index("case_record_review_analysis_case_region_idx").on(
+      table.caseId,
+      table.region,
+      table.id
+    ),
+  })
+);
+export type CaseRecordReviewAnalysis = InferSelectModel<
+  typeof CaseRecordReviewAnalysis
+>;
+
 export const Appointment = pgTable("appointments", {
   id: serial("id").primaryKey(),
   caseId: integer("case_id").references(() => PatientCase.id),
@@ -566,7 +597,7 @@ export const CaseReport = pgTable(
     caseId: integer("case_id")
       .notNull()
       .references(() => PatientCase.id),
-    input: jsonb("input").$type<ReportInput>().notNull(),
+    input: jsonb("input").$type<DraftInput>().notNull(),
     report: text("report"),
     source: jsonb("source").$type<NonNullable<CaseReportResponse["source"]>>(),
     // 0 as drafted; each saved physician edit adds one.
