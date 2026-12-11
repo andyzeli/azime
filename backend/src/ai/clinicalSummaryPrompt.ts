@@ -18,6 +18,11 @@ Rules:
 - Return output matching the provided response schema.
 - If data is missing for a string field, return an empty string.
 - Use Markdown inside string fields when it improves readability for the reviewing physician.
+
+Records before the injury:
+- The records may include care from before the claimed injury (or before the first of several injuries). Compare each record's 'eventDate' with the injury dates in the case metadata.
+- The mechanism of the claimed injury comes only from records about that injury, never from an earlier complaint or accident.
+- In the case-wide summary, describe pre-injury care separately and label it as pre-injury (e.g. routine chiropractic care before the collision), so it is not read as treatment for the claimed injury.
 `;
 
 // "2024-04-18, specific injury: Motor vehicle collision"

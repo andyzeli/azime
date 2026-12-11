@@ -6,7 +6,7 @@ export const caseClinicalSummarySchema = z.object({
   incidentNarrative: z
     .string()
     .describe(
-      "The mechanism and circumstances of the claimed injury as documented — what the patient was doing, how the injury occurred, and what happened immediately afterward. This is usually stated in the earliest records and repeated in later notes. If accounts differ across documents, present the variations rather than choosing one. If the mechanism is not documented, return an empty string."
+      "The mechanism and circumstances of the claimed injury as documented — what the patient was doing, how the injury occurred, and what happened immediately afterward. This is usually stated in the earliest records after the injury date and repeated in later notes; records from before the injury do not describe it. If accounts differ across documents, present the variations rather than choosing one. If the mechanism is not documented, return an empty string."
     ),
   statusTimeline: z
     .array(
@@ -41,7 +41,7 @@ export const caseClinicalSummarySchema = z.object({
   caseWideSummary: z
     .string()
     .describe(
-      "A brief orienting summary of the case for a physician who has not read the record, in 1-2 paragraphs. Cover: What the claimed injury is, which providers have been involved and in what roles, the broad arc of care, and where things currently stand. Write in plain clinical prose without headings or bullet points. Describe what is documented. Do not offer clinical conclusions, prognosis, or assessments of whether the patient has improved, stabilized, or has remaining treatment options."
+      "A brief orienting summary of the case for a physician who has not read the record, in 1-2 paragraphs. Cover: What the claimed injury is, any documented care before the injury (labeled as pre-injury), which providers have been involved and in what roles, the broad arc of care after the injury, and where things currently stand. Write in plain clinical prose without headings or bullet points. Describe what is documented. Do not offer clinical conclusions, prognosis, or assessments of whether the patient has improved, stabilized, or has remaining treatment options."
     ),
   psychosocialFactors: z
     .string()
