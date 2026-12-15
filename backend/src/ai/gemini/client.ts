@@ -18,5 +18,14 @@ export const getGeminiClient = () => {
     vertexai: true,
     project,
     location: getLocation(),
+    // Priority PayGo: served ahead of standard traffic when Google's shared capacity
+    // is full (standard returns 429s), at a higher token price.
+    // https://docs.cloud.google.com/gemini/platform/models/consumption-options/paygo/priority
+    httpOptions: {
+      headers: {
+        "X-Vertex-AI-LLM-Request-Type": "shared",
+        "X-Vertex-AI-LLM-Shared-Request-Type": "priority",
+      },
+    },
   });
 };
