@@ -78,6 +78,11 @@ export const summarizeRecord = async <T extends DocumentType>(
     },
   });
 
+  // ON_DEMAND_PRIORITY = served at priority; ON_DEMAND = downgraded to standard.
+  console.log(
+    `Gemini extraction: record ${record.id}, ${response.usageMetadata?.trafficType}, ${response.usageMetadata?.totalTokenCount} tokens`,
+  );
+
   if (!response.text) {
     throw new Error("Gemini returned an empty response");
   }
