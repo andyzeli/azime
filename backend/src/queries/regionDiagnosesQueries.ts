@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import {
   regionDiagnosesResponseSchema,
   saveRegionDiagnosesRequestSchema,
+  sortProviderDisciplines,
+  type DiagnosisRecordSupport,
   type DiagnosisState,
   type Region,
   type RegionDiagnosesResponse,
@@ -11,6 +13,7 @@ import { db } from "../db/index.js";
 import { CaseRegionDiagnoses, PatientCase } from "../db/schema.js";
 import { MissingPrerequisiteError } from "../errors/missingPrerequisiteError.js";
 import { getCanonicalDiagnoses } from "./canonicalDiagnosesQueries.js";
+import { getDxSupport } from "./dxSupport.js";
 import { getStoredPreExamAnalysis } from "./preExamAnalysisQueries.js";
 import { getRegionDiagnoses } from "./preExamInputSnapshotQueries.js";
 
@@ -36,16 +39,29 @@ export async function getRegionDiagnosisList(
   caseId: number,
   region: Region
 ): Promise<RegionDiagnosesResponse> {
-  const [row, inRecords, preExam] = await Promise.all([
+  const [row, allDxSupport, preExam] = await Promise.all([
     db.query.CaseRegionDiagnoses.findFirst({
       where: and(
         eq(CaseRegionDiagnoses.caseId, caseId),
         eq(CaseRegionDiagnoses.region, region)
       ),
     }),
-    getRegionDiagnoses(caseId, region),
+    getDxSupport(caseId),
     getStoredPreExamAnalysis(caseId, region),
   ]);
+  const regionSupport = allDxSupport.filter((d) => d.region === region);
+  const inRecords = regionSupport.map((d) => d.canonicalDx);
+  const recordSupport: Record<string, DiagnosisRecordSupport> =
+    Object.fromEntries(
+      regionSupport.map((d) => [
+        d.canonicalDx,
+        {
+          mentions: d.mentions,
+          providerDisciplines: sortProviderDisciplines(d.providerDisciplines),
+          nonPhysicianOnly: d.nonPhysicianOnly,
+        },
+      ])
+    );
   const allowed = await allowedDiagnoses(inRecords, region);
   const scope = preExam?.inputSnapshot?.scope.diagnoses;
   const saved = (
@@ -64,6 +80,7 @@ export async function getRegionDiagnosisList(
     caseId,
     region,
     diagnoses,
+    recordSupport,
     revision: row?.revision ?? 0,
     updatedAt: row?.updatedAt.toISOString() ?? null,
   });

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import type {
-  CanonicalDiagnosis,
-  DiagnosisState,
-  Region,
-  RegionDiagnosesResponse,
+import {
+  getProviderDisciplineLabel,
+  type CanonicalDiagnosis,
+  type DiagnosisState,
+  type Region,
+  type RegionDiagnosesResponse,
 } from "@azime/contracts";
 import { cn } from "@/lib/utils";
 import {
@@ -81,6 +82,13 @@ export function DiagnosisList({
       {list.diagnoses.map((d) => {
         const codes = icdCodes(d.canonicalDx);
         const excluded = d.status === "not_supported";
+        const support = list.recordSupport[d.canonicalDx];
+        const disciplineLabels = support?.providerDisciplines
+          .map(getProviderDisciplineLabel)
+          .join(", ");
+        const mentionText = support
+          ? `${support.mentions} ${support.mentions === 1 ? "mention" : "mentions"}`
+          : "";
         return (
           <div key={d.canonicalDx} className="flex items-center gap-2 text-[12.5px]">
             <span
@@ -99,6 +107,23 @@ export function DiagnosisList({
               <span className="truncate font-semibold">{dxLabel(d.canonicalDx)}</span>
               {d.source === "added" ? (
                 <span className="text-[10.5px] font-semibold text-violet-700">added</span>
+              ) : null}
+              {support?.nonPhysicianOnly && disciplineLabels ? (
+                <span
+                  title={`Documented only by ${disciplineLabels} (${mentionText})`}
+                  className="flex shrink-0"
+                >
+                  <Badge className="rounded bg-amber-100 text-amber-800">
+                    {disciplineLabels} only · {support.mentions}
+                  </Badge>
+                </span>
+              ) : disciplineLabels ? (
+                <span
+                  title={`Documented by ${disciplineLabels} (${mentionText})`}
+                  className="truncate text-[11px] font-normal text-slate-400 no-underline"
+                >
+                  {disciplineLabels}
+                </span>
               ) : null}
             </span>
             {d.status !== "working" ? (

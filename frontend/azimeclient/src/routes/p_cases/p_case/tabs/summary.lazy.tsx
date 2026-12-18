@@ -243,29 +243,45 @@ function SummaryTab() {
                   No diagnosis mentions yet.
                 </p>
               ) : (
-                cardQuery.data.diagnoses.map((dx) => (
-                  <div
-                    key={dx.canonicalDx}
-                    className="border-t border-slate-100 py-2 text-[12.5px]"
-                  >
-                    <div>{dx.label || dx.canonicalDx}</div>
-                    {dx.icdPrefixes.length > 0 ? (
-                      <div
-                        className="mt-1 flex flex-wrap gap-1"
-                        aria-label="ICD prefixes"
-                      >
-                        {dx.icdPrefixes.map((prefix) => (
-                          <Badge
-                            key={prefix}
-                            className="rounded bg-blue-50 text-blue-700"
-                          >
-                            {prefix}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ))
+                cardQuery.data.diagnoses.map((dx) => {
+                  const disciplineLabels = dx.providerDisciplines
+                    .map(getProviderDisciplineLabel)
+                    .join(", ");
+                  return (
+                    <div
+                      key={dx.canonicalDx}
+                      className="border-t border-slate-100 py-2 text-[12.5px]"
+                    >
+                      <div>{dx.label || dx.canonicalDx}</div>
+                      {dx.icdPrefixes.length > 0 ||
+                      (dx.nonPhysicianOnly && disciplineLabels) ? (
+                        <div
+                          className="mt-1 flex flex-wrap gap-1"
+                          aria-label="ICD prefixes"
+                        >
+                          {dx.icdPrefixes.map((prefix) => (
+                            <Badge
+                              key={prefix}
+                              className="rounded bg-blue-50 text-blue-700"
+                            >
+                              {prefix}
+                            </Badge>
+                          ))}
+                          {dx.nonPhysicianOnly && disciplineLabels ? (
+                            <Badge className="rounded bg-amber-100 text-amber-800">
+                              {disciplineLabels} only
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {!dx.nonPhysicianOnly && disciplineLabels ? (
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {disciplineLabels}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
               )}
               <h2 className="mb-1.5 mt-4 text-[13.5px] font-semibold">
                 Current work status

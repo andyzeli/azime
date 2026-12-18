@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { caseSummaryCardResponseSchema } from "@azime/contracts";
+import {
+  caseSummaryCardResponseSchema,
+  regionDiagnosesResponseSchema,
+  sortProviderDisciplines,
+} from "@azime/contracts";
 
 // An unused production pool does not connect; these tests exercise consolidation
 // and invalid requests without requiring a database or model credentials.
@@ -17,8 +21,8 @@ test("duplicate mentions and regional catalog matches produce one row per canoni
     { canonicalDx: "strain", icdPrefixes: ["S39", "S16"] },
     { canonicalDx: "strain", icdPrefixes: ["S39", "S33"] },
   ]), [
-    { canonicalDx: "disc_herniation", label: "disc_herniation", icdPrefixes: ["M51"] },
-    { canonicalDx: "strain", label: "strain", icdPrefixes: ["S16", "S33", "S39"] },
+    { canonicalDx: "disc_herniation", label: "disc_herniation", icdPrefixes: ["M51"], providerDisciplines: [], nonPhysicianOnly: false },
+    { canonicalDx: "strain", label: "strain", icdPrefixes: ["S16", "S33", "S39"], providerDisciplines: [], nonPhysicianOnly: false },
   ]);
 });
 
@@ -28,9 +32,56 @@ test("missing catalog matches remain visible without inferred ICD codes", () => 
     { canonicalDx: "unresolved", icdPrefixes: null },
     { canonicalDx: "historical_diagnosis", icdPrefixes: null },
   ]), [
-    { canonicalDx: "historical_diagnosis", label: "historical_diagnosis", icdPrefixes: [] },
-    { canonicalDx: "unresolved", label: "unresolved", icdPrefixes: [] },
+    { canonicalDx: "historical_diagnosis", label: "historical_diagnosis", icdPrefixes: [], providerDisciplines: [], nonPhysicianOnly: false },
+    { canonicalDx: "unresolved", label: "unresolved", icdPrefixes: [], providerDisciplines: [], nonPhysicianOnly: false },
   ]);
+});
+
+test("provider disciplines distinguish non-physician-only diagnoses and sort physician disciplines first", () => {
+  assert.deepEqual(consolidateDiagnosisCard([
+    { canonicalDx: "chiro_only", label: "Segmental dysfunction", icdPrefixes: ["M99"], discipline: "chiropractic" },
+    { canonicalDx: "allied_only", label: "Lumbar strain", icdPrefixes: ["S39"], discipline: "chiropractic" },
+    { canonicalDx: "allied_only", label: "Lumbar strain", icdPrefixes: ["S39"], discipline: "physical_therapy" },
+    { canonicalDx: "mixed_md", label: "Disc herniation", icdPrefixes: ["M51"], discipline: "chiropractic" },
+    { canonicalDx: "mixed_md", label: "Disc herniation", icdPrefixes: ["M51"], discipline: "orthopedics" },
+    { canonicalDx: "mixed_md", label: "Disc herniation", icdPrefixes: ["M51"], discipline: "primary_care" },
+    { canonicalDx: "chiro_plus_unassigned", label: "Radiculopathy", icdPrefixes: ["M54"], discipline: "chiropractic" },
+    { canonicalDx: "chiro_plus_unassigned", label: "Radiculopathy", icdPrefixes: ["M54"], discipline: null },
+  ]), [
+    {
+      canonicalDx: "allied_only",
+      label: "Lumbar strain",
+      icdPrefixes: ["S39"],
+      providerDisciplines: ["chiropractic", "physical_therapy"],
+      nonPhysicianOnly: true,
+    },
+    {
+      canonicalDx: "chiro_only",
+      label: "Segmental dysfunction",
+      icdPrefixes: ["M99"],
+      providerDisciplines: ["chiropractic"],
+      nonPhysicianOnly: true,
+    },
+    {
+      canonicalDx: "chiro_plus_unassigned",
+      label: "Radiculopathy",
+      icdPrefixes: ["M54"],
+      providerDisciplines: ["chiropractic"],
+      nonPhysicianOnly: false,
+    },
+    {
+      canonicalDx: "mixed_md",
+      label: "Disc herniation",
+      icdPrefixes: ["M51"],
+      providerDisciplines: ["orthopedics", "primary_care", "chiropractic"],
+      nonPhysicianOnly: false,
+    },
+  ]);
+
+  assert.deepEqual(
+    sortProviderDisciplines(["physical_therapy", "primary_care", "chiropractic", "orthopedics"]),
+    ["orthopedics", "primary_care", "chiropractic", "physical_therapy"],
+  );
 });
 
 test("empty cases and optional ICD lists satisfy the shared response contract", () => {
@@ -43,12 +94,45 @@ test("empty cases and optional ICD lists satisfy the shared response contract", 
   }).success, false);
 });
 
+test("region diagnosis list response parses recordSupport and defaults it when omitted", () => {
+  const parsed = regionDiagnosesResponseSchema.parse({
+    caseId: 42,
+    region: "lumbar_spine",
+    diagnoses: [{ canonicalDx: "strain", source: "records", status: "working", reason: null }],
+    recordSupport: {
+      strain: { mentions: 142, providerDisciplines: ["chiropractic"], nonPhysicianOnly: true },
+    },
+    revision: 0,
+    updatedAt: null,
+  });
+  assert.deepEqual(parsed.recordSupport.strain, {
+    mentions: 142,
+    providerDisciplines: ["chiropractic"],
+    nonPhysicianOnly: true,
+  });
+
+  const withoutSupport = regionDiagnosesResponseSchema.parse({
+    caseId: 42,
+    region: "lumbar_spine",
+    diagnoses: [],
+    revision: 0,
+    updatedAt: null,
+  });
+  assert.deepEqual(withoutSupport.recordSupport, {});
+});
+
 test("catalog labels survive consolidation and frontend response parsing", () => {
   const diagnoses = consolidateDiagnosisCard([
     { canonicalDx: "strain", label: "Strain", icdPrefixes: ["S39"] },
     { canonicalDx: "strain", label: null, icdPrefixes: null },
   ]);
-  assert.deepEqual(diagnoses, [{ canonicalDx: "strain", label: "Strain", icdPrefixes: ["S39"] }]);
+  assert.deepEqual(diagnoses, [{
+    canonicalDx: "strain",
+    label: "Strain",
+    icdPrefixes: ["S39"],
+    providerDisciplines: [],
+    nonPhysicianOnly: false,
+  }]);
   assert.deepEqual(caseSummaryCardResponseSchema.parse({ caseId: 42, currentWorkStatus: null, diagnoses }), { caseId: 42, currentWorkStatus: null, diagnoses });
   assert.equal(caseSummaryCardResponseSchema.safeParse({
     caseId: 42, diagnoses: [{ canonicalDx: "strain", icdPrefixes: [] }],

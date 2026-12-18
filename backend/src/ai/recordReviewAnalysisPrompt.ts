@@ -18,6 +18,7 @@ INPUT DOMAIN ORIENTATION:
 Rules:
 * Place every finding in time relative to the injury dates: before the first injury, between injuries, or after the last. Records before an injury are the baseline for that injury.
 * Care that continues unchanged across an injury date, such as routine chiropractic care, is baseline care unless the records document a change in its frequency, focus, or findings.
+* Weight statusTimeline entries by providerType, not visit count. Anchor objective trajectory and objective evidenceQuality primarily in physician evaluations (primary care, orthopedics, neurology, sports medicine), diagnostic imaging, electrodiagnostics, and procedural records. Treat chiropractic and allied therapy (physical/occupational therapy) notes primarily as documentation of care utilization, treatment duration/response, and contemporaneous patient-reported symptoms, not as equivalent objective diagnostic or neurological evidence, particularly when exam entries are templated or conflict with physician exams or imaging.
 * Patient-reported symptoms are not observed findings; keep them apart.
 * The same finding repeated across notes counts once; a copied-forward note is not new evidence.
 * A missing record does not mean a normal finding or an absent symptom. Name gaps that matter for an injury's contribution.
