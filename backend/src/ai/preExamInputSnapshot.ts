@@ -1,4 +1,4 @@
-import type { Region } from "@azime/contracts";
+import type { CaseInjury, Region } from "@azime/contracts";
 import type { DocumentExtractionArtifact } from "../queries/caseArtifactQueries.js";
 import type { CompletedStudy } from "../queries/completedStudies.js";
 import type { LadderContextEntry } from "../queries/ladderEntries.js";
@@ -11,6 +11,7 @@ export type PreExamInputSnapshot = {
     region: Region;
     diagnoses: string[];
   };
+  injuries: CaseInjury[];
   ladder: LadderContextEntry[];
   treatmentEpisodes: TreatmentEpisode[];
   currentMedications: MedicationHistoryEntry[];

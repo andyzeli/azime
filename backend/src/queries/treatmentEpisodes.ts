@@ -109,12 +109,14 @@ export const buildPhysicalTherapyEpisodes = (
   artifacts: DocumentExtractionArtifacts,
   region: Region,
 ): TherapyEpisode[] =>
-  groupByProvider(ofType(artifacts, "therapy_note")).map((records) => {
-    const applicable = records.filter((r) =>
+  // Filter before grouping: a provider with no notes for this region gets no episode.
+  groupByProvider(
+    ofType(artifacts, "therapy_note").filter((r) =>
       r.extraction.regions.includes(region),
-    );
+    ),
+  ).map((applicable) => {
     const provider = applicable[0]?.provider ?? null;
-    const firstRecordId = applicable[0].recordId;
+    const firstRecordId = applicable[0]!.recordId;
     const therapyComponents = [
       ...new Set(
         applicable.flatMap((record) =>
@@ -131,7 +133,7 @@ export const buildPhysicalTherapyEpisodes = (
         kind: provider?.kind,
         discipline: provider?.discipline,
       },
-      documentCount: records.length,
+      documentCount: applicable.length,
       therapyComponents,
       records: applicable.map(toEpisodeRecord),
     };
@@ -143,14 +145,13 @@ export const buildChiropracticEpisodes = (
 ): ChiropracticEpisode[] =>
   groupByProvider(
     ofType(artifacts, "encounter").filter(
-      (artifact) => artifact.provider?.discipline === "Chiropractic",
+      (artifact) =>
+        artifact.provider?.discipline === "Chiropractic" &&
+        artifact.extraction.regions.includes(region),
     ),
-  ).map((records) => {
-    const applicable = records.filter((r) =>
-      r.extraction.regions.includes(region),
-    );
+  ).map((applicable) => {
     const provider = applicable[0]?.provider ?? null;
-    const firstRecordId = applicable[0].recordId;
+    const firstRecordId = applicable[0]!.recordId;
     return {
       id: `chiropractic:${provider?.id ?? "unassigned"}:${firstRecordId}`,
       kind: "chiropractic",
@@ -161,7 +162,7 @@ export const buildChiropracticEpisodes = (
         kind: provider?.kind,
         discipline: provider?.discipline,
       },
-      documentCount: records.length,
+      documentCount: applicable.length,
       records: applicable.map(toEpisodeRecord),
     };
   });

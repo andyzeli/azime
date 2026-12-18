@@ -35,6 +35,7 @@ const buildInput = (
     aiExhaustionRationale: row.aiExhaustionRationale,
   })),
   ladder: withoutSources(ladder),
+  injuries: snapshot.injuries,
   treatmentEpisodes: snapshot.treatmentEpisodes,
   currentMedications: snapshot.currentMedications,
   completedStudies: snapshot.completedStudies,
