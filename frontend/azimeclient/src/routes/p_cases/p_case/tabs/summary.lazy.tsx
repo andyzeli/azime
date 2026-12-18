@@ -27,6 +27,14 @@ import { Badge, Btn, Cite, Segmented } from "../components/shared";
 import { toTimeline } from "../recordPresentation";
 import { aiMutationKey } from "../aiRuns";
 
+// Document types that record a visit's status, so each should get a timeline line.
+const visitTypes = [
+  "encounter",
+  "therapy_note",
+  "surgery_report",
+  "intervention_report",
+];
+
 const workStatusLabels = {
   full_duty: "Full duty",
   modified_duty: "Modified duty",
@@ -54,6 +62,20 @@ function SummaryTab() {
   const completedExtractionCount = records.filter(
     (item) => item.summaryStatus === "completed"
   ).length;
+  // The summary reads only extracted records, and the model can skip a visit
+  // without any error, so list both here.
+  const notExtractedCount = records.length - completedExtractionCount;
+  const timelineIds = new Set(
+    summary?.statusTimeline.map((entry) => Number(entry.recordId))
+  );
+  const notInTimeline = summary
+    ? records.filter(
+        (item) =>
+          item.summaryStatus === "completed" &&
+          visitTypes.includes(item.documentType) &&
+          !timelineIds.has(item.id)
+      )
+    : [];
   const summaryMutation = useMutation({
     mutationKey: aiMutationKey(caseId, "summary"),
     mutationFn: () => summarizeCase(Number(caseId)),
@@ -303,6 +325,33 @@ function SummaryTab() {
                 Subjective · objective · functional
               </span>
             </div>
+            {summary && (notInTimeline.length > 0 || notExtractedCount > 0) ? (
+              <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">
+                {notExtractedCount > 0 ? (
+                  <p>
+                    {notExtractedCount} record
+                    {notExtractedCount === 1 ? " isn't" : "s aren't"} extracted,
+                    so the summary doesn't include{" "}
+                    {notExtractedCount === 1 ? "it" : "them"}.
+                  </p>
+                ) : null}
+                {notInTimeline.length > 0 ? (
+                  <p>
+                    No timeline line for {notInTimeline.length} visit record
+                    {notInTimeline.length === 1 ? "" : "s"}:{" "}
+                    {notInTimeline.map((item, i) => (
+                      <span key={item.id}>
+                        {i > 0 ? ", " : ""}
+                        <Cite recordId={String(item.id)}>
+                          {item.eventDate ?? "Undated"}
+                          {item.provider ? ` ${item.provider.name}` : ""}
+                        </Cite>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <StatusTimeline entries={summary?.statusTimeline ?? []} />
           </section>
         ) : null}

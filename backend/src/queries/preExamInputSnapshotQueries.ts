@@ -25,7 +25,7 @@ export const getPreExamInputSnapshot = async (
   selectedDiagnoses?: string[],
 ): Promise<PreExamInputSnapshot | null> => {
   const patientCase = await db.query.PatientCase.findFirst({
-    columns: { regions: true },
+    columns: { regions: true, injuries: true },
     where: eq(PatientCase.id, caseId),
   });
 
@@ -54,6 +54,7 @@ export const getPreExamInputSnapshot = async (
 
   return {
     scope: { region, diagnoses },
+    injuries: patientCase.injuries,
     ladder,
     treatmentEpisodes: buildTreatmentEpisodes(extractionArtifacts, region),
     currentMedications,

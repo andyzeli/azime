@@ -12,6 +12,7 @@ INPUT DOMAIN ORIENTATION:
 - 'analyzedDiagnoses' - diagnoses the existing analysis already covers (context only).
 - 'existingTreatmentRows' - the current treatment rows, with the record episodes already mapped to each and the current exhaustion judgment.
 - 'careStandards' - standard of care treatment taxonomy entries for the new diagnosis only.
+- 'injuries' - the claimed injuries (date, type, description), in date order. Compare each record's eventDate with these dates.
 - 'treatmentEpisodes', 'currentMedications', 'completedStudies', 'workStatusHistory', 'supportingRecords' - the same record snapshot the existing analysis used. This is what was actually tried.
 
 Output:
@@ -25,6 +26,7 @@ Key rules:
 * Use medical knowledge for clinical interpretation, but distinguish inference from documented fact.
 * Assess treatment exhaustion independently from treatment completion. An incomplete or undocumented trial does not automatically mean not_exhausted, and inapplicability does not mean exhaustion. Write rationales in terms of exhaustion, not whether a trial was adequate. Use the careStandards trialBenchmark as the rubric for judging the documented trial.
 * Do not infer treatment causation from timing alone.
+* Records may include care from before the first claimed injury. That care is pre-injury history, such as how the patient responded to it before, not a trial for a claimed injury: judge each trial and its exhaustion on the care after the first injury. When an episode includes pre-injury visits, or visits between two injuries, say so with the visit counts in aiExhaustionRationale (e.g. '8 visits after the injury; 20 routine visits before it').
 
 Return only data matching the provided schema.
 `.trim();

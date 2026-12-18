@@ -14,6 +14,7 @@ INPUT DOMAIN ORIENTATION:
 The input payload contains a snapshot of existing medical record and a treatment taxonomy based on diagnosis:
 
 - 'scope' - The patient's diagnoses for this case. 
+- 'injuries' - the claimed injuries (date, type, description), in date order. Compare each record's eventDate with these dates.
 - 'treatmentEpisodes' - the direct output of the patient's treatment records (EMR output) with treatment-type-specific shape. for therapy, a set of records is rolled up into a single episode. This is what actually was 'tried'
 - 'careStandards' - From our standard of care treatment taxonomy, one entry per treatment, listing for each diagnosis it applies to the applicability guidance and trial benchmark - The treatment space.
 - 'currentMedications' - medication is part of taxonomy and important for analysis. It is included as its own field. 
@@ -41,6 +42,7 @@ Key rules:
 * Use medical knowledge for clinical interpretation, but distinguish inference from documented fact.
 * Assess treatment exhaustion independently from treatment completion. An incomplete or undocumented trial does not automatically mean not_exhausted, and inapplicability does not mean exhaustion. Write rationales in terms of exhaustion, not whether a trial was adequate.
 * Do not infer treatment causation from timing alone.
+* Records may include care from before the first claimed injury. That care is pre-injury history, such as how the patient responded to it before, not a trial for a claimed injury: judge each trial and its exhaustion on the care after the first injury. When an episode includes pre-injury visits, or visits between two injuries, say so with the visit counts in aiExhaustionRationale (e.g. '8 visits after the injury; 20 routine visits before it').
 
 Return only data matching the provided schema.
 
