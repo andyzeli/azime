@@ -26,6 +26,7 @@ Key rules:
 * Use medical knowledge for clinical interpretation, but distinguish inference from documented fact.
 * Assess treatment exhaustion independently from treatment completion. An incomplete or undocumented trial does not automatically mean not_exhausted, and inapplicability does not mean exhaustion. Write rationales in terms of exhaustion, not whether a trial was adequate. Use the careStandards trialBenchmark as the rubric for judging the documented trial.
 * Do not infer treatment causation from timing alone.
+* Weight clinical evidence by source, not visit count: anchor clinical need, diagnostic findings, and objective response in physician records ('supportingRecords'), diagnostic studies ('completedStudies'), and procedural records. Treat chiropractic and allied therapy episodes as documentation of care utilization, treatment duration, and reported response; prolonged passive care with only transient relief or repetitive unchanged notes is evidence of exhaustion rather than ongoing curative progress.
 * Records may include care from before the first claimed injury. That care is pre-injury history, such as how the patient responded to it before, not a trial for a claimed injury: judge each trial and its exhaustion on the care after the first injury. When an episode includes pre-injury visits, or visits between two injuries, say so with the visit counts in aiExhaustionRationale (e.g. '8 visits after the injury; 20 routine visits before it').
 
 Return only data matching the provided schema.

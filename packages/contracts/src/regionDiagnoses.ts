@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { providerDisciplineSchema } from "./providers.js";
 import { regionSchema } from "./regions.js";
 
 // The region's diagnosis list: the one place scope and the physician's conclusions live.
@@ -15,6 +16,15 @@ export const diagnosisStateSchema = z.object({
 });
 export type DiagnosisState = z.infer<typeof diagnosisStateSchema>;
 
+export const diagnosisRecordSupportSchema = z.object({
+  mentions: z.number().int().nonnegative(),
+  providerDisciplines: z.array(providerDisciplineSchema),
+  nonPhysicianOnly: z.boolean(),
+});
+export type DiagnosisRecordSupport = z.infer<
+  typeof diagnosisRecordSupportSchema
+>;
+
 // Current = still examined for: exam prep and AMA exam tasks.
 export const isCurrentDiagnosis = (d: Pick<DiagnosisState, "status">) =>
   d.status === "working" || d.status === "supported";
@@ -28,6 +38,7 @@ export const regionDiagnosesResponseSchema = z.object({
   caseId: z.number().int().positive(),
   region: regionSchema,
   diagnoses: z.array(diagnosisStateSchema),
+  recordSupport: z.record(z.string(), diagnosisRecordSupportSchema).default({}),
   revision: z.number().int().nonnegative(),
   updatedAt: z.string().nullable(),
 });

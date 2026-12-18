@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { providerDisciplineSchema } from "./providers.js";
 
 export const caseSummaryProviderSchema = z.enum(["gemini", "openai", "claude"]);
 
@@ -104,6 +105,8 @@ export const caseSummaryCardResponseSchema = z.object({
       canonicalDx: z.string().min(1),
       label: z.string().min(1),
       icdPrefixes: z.array(z.string()),
+      providerDisciplines: z.array(providerDisciplineSchema).default([]),
+      nonPhysicianOnly: z.boolean().default(false),
     })
   ),
 });

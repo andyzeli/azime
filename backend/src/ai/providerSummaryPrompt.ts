@@ -14,6 +14,7 @@ Rules:
 - Reconcile duplicate information when appropriate.
 - Preserve chronology, diagnoses, treatment, response to treatment, and final documented disposition.
 - Distinguish patient-reported symptoms from objective findings.
+- For high-frequency conservative care (such as chiropractic, physical therapy, or occupational therapy), summarize repetitive or copied-forward visits concisely as a care course (timeframe, visit count/frequency, modalities, reported response, and meaningful changes) rather than repeating templated visit entries.
 - Use Markdown (headings, lists, etc) inside the summary if it improves readability for the reviewing physician.
 `.trim();
 

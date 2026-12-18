@@ -30,6 +30,30 @@ const providerDisciplineLabels = new Map<ProviderDiscipline, string>(
 export const getProviderDisciplineLabel = (discipline: ProviderDiscipline) =>
   providerDisciplineLabels.get(discipline) ?? discipline;
 
+export const nonPhysicianDisciplines = [
+  "chiropractic",
+  "physical_therapy",
+  "occupational_therapy",
+] as const satisfies readonly ProviderDiscipline[];
+
+const nonPhysicianDisciplineSet = new Set<ProviderDiscipline>(
+  nonPhysicianDisciplines
+);
+
+export const isNonPhysicianDiscipline = (discipline: ProviderDiscipline) =>
+  nonPhysicianDisciplineSet.has(discipline);
+
+// Physician disciplines first, then allied/conservative care, alphabetical by label within each.
+export const sortProviderDisciplines = (
+  disciplines: readonly ProviderDiscipline[]
+): ProviderDiscipline[] =>
+  [...disciplines].sort(
+    (a, b) =>
+      Number(isNonPhysicianDiscipline(a)) -
+        Number(isNonPhysicianDiscipline(b)) ||
+      getProviderDisciplineLabel(a).localeCompare(getProviderDisciplineLabel(b))
+  );
+
 export const createCaseProviderInputSchema = z
   .object({
     name: z.string().trim().min(1),

@@ -3,12 +3,17 @@ import {
   asc,
   count,
   eq,
+  inArray,
   max,
   min,
   ne,
   notInArray,
   sql,
 } from "drizzle-orm";
+import {
+  nonPhysicianDisciplines,
+  type ProviderDiscipline,
+} from "@azime/contracts";
 import { db } from "../db/index.js";
 import { CaseProviders, DiagnosisMentions, Records } from "../db/schema.js";
 
@@ -19,6 +24,8 @@ export type DxSupport = {
   firstDos: string | null;
   lastDos: string | null;
   providers: string[];
+  providerDisciplines: ProviderDiscipline[];
+  nonPhysicianOnly: boolean;
   rawNames: string[];
   imagingOnly: boolean;
 };
@@ -36,6 +43,19 @@ export const getDxSupport = async (caseId: number): Promise<DxSupport[]> =>
           array_agg(distinct ${CaseProviders.name} order by ${CaseProviders.name})
             filter (where ${CaseProviders.name} is not null),
           '{}'::text[]
+        )
+      `,
+      providerDisciplines: sql<ProviderDiscipline[]>`
+        coalesce(
+          array_agg(distinct ${CaseProviders.discipline} order by ${CaseProviders.discipline})
+            filter (where ${CaseProviders.discipline} is not null),
+          '{}'::text[]
+        )
+      `,
+      nonPhysicianOnly: sql<boolean>`
+        bool_and(
+          ${CaseProviders.discipline} is not null and
+          ${inArray(CaseProviders.discipline, [...nonPhysicianDisciplines])}
         )
       `,
       rawNames: sql<string[]>`

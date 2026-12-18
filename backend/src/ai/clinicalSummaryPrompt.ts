@@ -23,6 +23,11 @@ Records before the injury:
 - The records may include care from before the claimed injury (or before the first of several injuries). Compare each record's 'eventDate' with the injury dates in the case metadata.
 - The mechanism of the claimed injury comes only from records about that injury, never from an earlier complaint or accident.
 - In the case-wide summary, describe pre-injury care separately and label it as pre-injury (e.g. routine chiropractic care before the collision), so it is not read as treatment for the claimed injury.
+
+Provider weight and volume:
+- Do not let visit count or page volume dictate emphasis in the case-wide summary. Foreground physician evaluations (primary care, orthopedics, neurology, sports medicine), diagnostic imaging/electrodiagnostics, and procedures.
+- Summarize high-frequency conservative care (chiropractic, physical therapy, occupational therapy) concisely as a care course (timeframe, visit volume/frequency, modalities, and reported response) rather than visit by visit.
+- Still include one statusTimeline entry per visit document as required by the schema; for repetitive or templated conservative-care notes, keep each line concise and note when findings repeat prior entries rather than carrying boilerplate.
 `;
 
 // "2024-04-18, specific injury: Motor vehicle collision"

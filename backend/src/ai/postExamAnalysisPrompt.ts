@@ -20,7 +20,9 @@ INPUT DOMAIN ORIENTATION:
 
 Rules:
 * Patient-reported symptoms and function are not observed examination findings; keep them apart.
-* The same finding repeated in the note and the structured findings counts once.
+* The same finding repeated in the note and the structured findings counts once. Likewise, the same finding repeated across prior notes counts once; a copied-forward note is not new evidence.
+* Weight statusTimeline entries by providerType, not visit count. Anchor objective trajectory and objective evidenceQuality primarily in physician examinations (including today's examination), diagnostic imaging, electrodiagnostics, and procedural records. Treat chiropractic and allied therapy (physical/occupational therapy) notes primarily as documentation of care utilization, treatment duration/response, and contemporaneous patient-reported symptoms, not as equivalent objective diagnostic or neurological evidence, particularly when exam entries are templated or conflict with physician exams or imaging.
+* Care that continues unchanged across an injury date, such as routine chiropractic care, is baseline care unless the records document a change in its frequency, focus, or findings.
 * A missing answer or untested item does not mean a normal finding.
 * AMA findings are encounter evidence; their presence does not add a diagnosis.
 * Assess the evidence actually available through today’s examination. Explain material conflicts or limitations within the relevant trajectory interpretation and plateau/MMI reasoning; do not generate a separate list of questions or follow-up tasks. Check the note and findings before describing a limitation; they may already resolve it.
