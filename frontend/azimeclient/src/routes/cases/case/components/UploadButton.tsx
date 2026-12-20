@@ -1,10 +1,10 @@
-import { ChangeEvent, useRef, useState } from "react";
+import { ChangeEvent, Suspense, lazy, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Scissors } from "lucide-react";
 import {
   getProviderDisciplineLabel,
   providerDisciplineOptions,
   type CaseProviderDto,
-  type CompleteRecordUploadInput,
   type CreateCaseProviderInput,
   type ProviderDiscipline,
 } from "@azime/contracts";
@@ -14,149 +14,24 @@ import {
   createCaseProvider,
   createRecordUpload,
 } from "../../queries";
+import {
+  buildCompleteUploadPayload,
+  documentTypeOptions,
+  emptyFormFields,
+  eventDateLabel,
+  metadataIsComplete,
+  type UploadDocumentType,
+  type UploadFormFields,
+} from "./packetIntakeLogic";
+const PacketIntakeModal = lazy(() =>
+  import("./PacketIntakeModal").then((mod) => ({
+    default: mod.PacketIntakeModal,
+  })),
+);
 import { TestRecordUploader } from "./TestRecordUploader";
 
-type UploadDocumentType = CompleteRecordUploadInput["documentType"];
-
-const documentTypeOptions: Array<{
-  value: UploadDocumentType;
-  label: string;
-}> = [
-  { value: "encounter", label: "Encounter" },
-  { value: "therapy_note", label: "Therapy note" },
-  { value: "imaging_report", label: "Imaging report" },
-  { value: "surgery_report", label: "Surgery report" },
-  { value: "intervention_report", label: "Intervention report" },
-  { value: "legal_summary", label: "Legal summary" },
-  { value: "workstatus", label: "Work status / accommodation" },
-  { value: "incident_report", label: "Incident report" },
-  { value: "generic", label: "Other" },
-];
-
-type UploadFormFields = {
-  providerId: string;
-  modality: string;
-  region: string;
-  author: string;
-  lawFirm: string;
-};
-
-const emptyFormFields: UploadFormFields = {
-  providerId: "",
-  modality: "",
-  region: "",
-  author: "",
-  lawFirm: "",
-};
-
-const inputClassName =
+export const inputClassName =
   "w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200";
-
-const eventDateLabel: Record<UploadDocumentType, string> = {
-  encounter: "Date of service",
-  therapy_note: "Therapy session date",
-  imaging_report: "Imaging date",
-  surgery_report: "Procedure date",
-  intervention_report: "Intervention date",
-  legal_summary: "Summary / letter date",
-  workstatus: "Issued / effective date",
-  incident_report: "Incident date",
-  generic: "Event date",
-};
-
-const metadataIsComplete = (
-  documentType: UploadDocumentType | "",
-  fields: UploadFormFields,
-) => {
-  switch (documentType) {
-    case "encounter":
-    case "therapy_note":
-    case "surgery_report":
-    case "intervention_report":
-      return Boolean(fields.providerId);
-    case "imaging_report":
-      return Boolean(fields.modality.trim() && fields.region.trim());
-    case "legal_summary":
-      return Boolean(fields.author.trim() || fields.lawFirm.trim());
-    case "workstatus":
-    case "incident_report":
-    case "generic":
-      return true;
-    default:
-      return false;
-  }
-};
-
-const buildCompleteUploadPayload = ({
-  caseId,
-  objectKey,
-  name,
-  eventDate,
-  documentType,
-  fields,
-}: {
-  caseId: number;
-  objectKey: string;
-  name: string;
-  eventDate: string;
-  documentType: UploadDocumentType;
-  fields: UploadFormFields;
-}): CompleteRecordUploadInput => {
-  const common = { caseId, objectKey, name, eventDate };
-
-  switch (documentType) {
-    case "encounter":
-      return {
-        ...common,
-        documentType,
-        providerId: fields.providerId,
-        metadata: {},
-      };
-    case "therapy_note":
-      return {
-        ...common,
-        documentType,
-        providerId: fields.providerId,
-        metadata: {},
-      };
-    case "imaging_report":
-      return {
-        ...common,
-        documentType,
-        metadata: {
-          modality: fields.modality.trim(),
-          region: fields.region.trim(),
-        },
-      };
-    case "surgery_report":
-      return {
-        ...common,
-        documentType,
-        providerId: fields.providerId,
-        metadata: {},
-      };
-    case "intervention_report":
-      return {
-        ...common,
-        documentType,
-        providerId: fields.providerId,
-        metadata: {},
-      };
-    case "legal_summary":
-      return {
-        ...common,
-        documentType,
-        metadata: {
-          ...(fields.author.trim() ? { author: fields.author.trim() } : {}),
-          ...(fields.lawFirm.trim() ? { lawFirm: fields.lawFirm.trim() } : {}),
-        },
-      };
-    case "workstatus":
-    case "incident_report":
-    case "generic":
-      return { ...common, documentType, metadata: {} };
-  }
-};
 
 type ProviderFormFields = Omit<CreateCaseProviderInput, "discipline"> & {
   discipline: ProviderDiscipline | "";
@@ -168,7 +43,7 @@ const emptyProviderInput: ProviderFormFields = {
   discipline: "",
 };
 
-const ChooseOrCreateProviderForm = ({
+export const ChooseOrCreateProviderForm = ({
   caseId,
   value,
   onChange,
@@ -354,6 +229,7 @@ const ChooseOrCreateProviderForm = ({
 
 export const OurUploadButton = ({ caseId }: { caseId: number }) => {
   const [isUploading, setIsUploading] = useState(false);
+  const [packetOpen, setPacketOpen] = useState(false);
   const [eventDate, setEventDate] = useState("");
   const [documentType, setDocumentType] = useState<UploadDocumentType | "">("");
   const [fields, setFields] = useState<UploadFormFields>(emptyFormFields);
@@ -545,14 +421,33 @@ export const OurUploadButton = ({ caseId }: { caseId: number }) => {
         className="hidden"
         onChange={handleFileSelect}
       />
-      <button
-        type="button"
-        className="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700 disabled:bg-blue-300"
-        disabled={isUploading || !formIsComplete}
-        onClick={() => inputRef.current?.click()}
-      >
-        {isUploading ? "Uploading..." : "Choose and upload PDF"}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex flex-1 items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:bg-blue-300"
+          disabled={isUploading || !formIsComplete}
+          onClick={() => inputRef.current?.click()}
+        >
+          {isUploading ? "Uploading..." : "Choose and upload PDF"}
+        </button>
+        <button
+          type="button"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          onClick={() => setPacketOpen(true)}
+        >
+          <Scissors className="h-4 w-4 text-blue-600" />
+          Split packet PDF
+        </button>
+      </div>
+      {packetOpen ? (
+        <Suspense fallback={null}>
+          <PacketIntakeModal
+            caseId={caseId}
+            open={packetOpen}
+            onOpenChange={setPacketOpen}
+          />
+        </Suspense>
+      ) : null}
       {import.meta.env.DEV ? <TestRecordUploader caseId={caseId} /> : null}
     </div>
   );

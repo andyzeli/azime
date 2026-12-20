@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test:record-presentation": "node --test tests/recordPresentation.test.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:packet-intake": "node --test tests/packetIntake.test.mjs"
   },
   "dependencies": {
     "@azime/contracts": "workspace:*",
@@ -31,6 +32,8 @@
     "clsx": "^2.1.1",
     "framer-motion": "^11.18.1",
     "lucide-react": "^0.473.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^9.0.3",
