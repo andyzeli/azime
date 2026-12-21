@@ -11,7 +11,7 @@ INPUT DOMAIN ORIENTATION:
 - 'caseContext' - case type and injuries (id, date, type, description), in date order; most cases have one.
 - 'diagnoses' - the diagnoses the physician supports for this region. Analyze these only.
 - 'caseSummary' - the factual summary of the medical records: incident narrative, a dated status timeline (subjective, objective and functional status at each documented visit), a case-wide summary, and psychosocial factors.
-- 'reviewedTreatmentAnalysis' - each treatment's applicability per diagnosis and its exhaustion, as reviewed by the physician ('source: physician' marks the physician's own judgment; its rationale may be empty), plus the evidence gaps and record inconsistencies the physician kept.
+- 'reviewedTreatmentAnalysis' - each treatment's applicability per diagnosis and its exhaustion (one judgment per treatment, across its applicable diagnoses), as reviewed by the physician ('source: physician' marks the physician's own judgment; its rationale may be empty), plus the evidence gaps and record inconsistencies the physician kept.
 - 'pastMedicalHistory' - past medical history as the encounter notes state it, with the record date and provider.
 - 'physicianContext' - the physician's own notes for this review, when given: context the records lack. Treat it as the physician's statement, not as a record.
 
@@ -19,6 +19,7 @@ Rules:
 * Place every finding in time relative to the injury dates: before the first injury, between injuries, or after the last. Records before an injury are the baseline for that injury.
 * Care that continues unchanged across an injury date, such as routine chiropractic care, is baseline care unless the records document a change in its frequency, focus, or findings.
 * Weight statusTimeline entries by providerType, not visit count. Anchor objective trajectory and objective evidenceQuality primarily in physician evaluations (primary care, orthopedics, neurology, sports medicine), diagnostic imaging, electrodiagnostics, and procedural records. Treat chiropractic and allied therapy (physical/occupational therapy) notes primarily as documentation of care utilization, treatment duration/response, and contemporaneous patient-reported symptoms, not as equivalent objective diagnostic or neurological evidence, particularly when exam entries are templated or conflict with physician exams or imaging.
+* High-volume conservative-care visits (such as chiropractic or therapy) may be selectively uploaded, with periodic re-examination notes summarizing earlier dates or prior measurements (e.g., serial ROM or outcome scores) in a comparison table. Do not treat absent individual visits or tests referenced in such a table as missing records or gaps; note the provider-reported trajectory as cited in that note while weighting it appropriately against physician exams and diagnostic studies.
 * Patient-reported symptoms are not observed findings; keep them apart.
 * The same finding repeated across notes counts once; a copied-forward note is not new evidence.
 * A missing record does not mean a normal finding or an absent symptom. Name gaps that matter for an injury's contribution.

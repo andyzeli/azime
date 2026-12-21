@@ -434,3 +434,32 @@ test("region prompt context is independent of the diagnosis catalog", () => {
   assert.ok(prompt.includes("other_body_part"));
   assert.ok(!prompt.includes("Canonical diagnosis taxonomy"));
 });
+
+test("chiropractic extraction prompt includes noise compression and comparison-table guidance only for chiropractic records", () => {
+  const chiroPrompt = buildExtractionPrompt({
+    documentType: "therapy_note",
+    date: "2026-06-01",
+    documentMetadata: null,
+    providerDiscipline: "chiropractic",
+    caseRegions,
+  });
+  assert.ok(chiroPrompt.includes("Chiropractic record guidance:"));
+  assert.ok(chiroPrompt.includes("comparison table"));
+
+  const orthoPrompt = buildExtractionPrompt({
+    documentType: "encounter",
+    date: "2026-06-01",
+    documentMetadata: null,
+    providerDiscipline: "orthopedics",
+    caseRegions,
+  });
+  assert.ok(!orthoPrompt.includes("Chiropractic record guidance:"));
+
+  const unspecifiedPrompt = buildExtractionPrompt({
+    documentType: "therapy_note",
+    date: "2026-06-01",
+    documentMetadata: null,
+    caseRegions,
+  });
+  assert.ok(!unspecifiedPrompt.includes("Chiropractic record guidance:"));
+});

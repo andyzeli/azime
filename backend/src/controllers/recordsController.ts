@@ -7,7 +7,12 @@ import {
   deleteObject,
 } from "../storage/googleCloudStorage.js";
 import { summarizeRecord } from "../ai/gemini/summarizeRecord.js";
-import type { CaseRecordDto, DocumentType } from "@azime/contracts";
+import {
+  defaultExtractionTier,
+  summarizeRecordRequestSchema,
+  type CaseRecordDto,
+  type DocumentType,
+} from "@azime/contracts";
 import { buildDiagnosisMentions } from "../records/diagnosisMentions.js";
 
 export const recordsController = {
@@ -43,7 +48,7 @@ export const recordsController = {
   },
 
   summarizeByRecordIdHandler: async (
-    request: FastifyRequest<{ Params: { recordId: string } }>,
+    request: FastifyRequest<{ Params: { recordId: string }; Body?: unknown }>,
     reply: FastifyReply,
   ) => {
     const recordId = Number(request.params.recordId);
@@ -52,14 +57,33 @@ export const recordsController = {
       return reply.code(400).send({ error: "Invalid record id" });
     }
 
+    const parsedBody = summarizeRecordRequestSchema.safeParse(
+      request.body ?? {},
+    );
+    if (!parsedBody.success) {
+      return reply.code(400).send({ error: "Invalid extraction tier" });
+    }
+
     try {
       const record = await db.query.Records.findFirst({
         where: eq(Records.id, recordId),
+        with: {
+          provider: {
+            columns: { discipline: true },
+          },
+        },
       });
 
       if (!record) {
         return reply.code(404).send({ error: "Record not found" });
       }
+
+      const tier =
+        parsedBody.data.tier ??
+        defaultExtractionTier({
+          documentType: record.documentType as DocumentType,
+          provider: record.provider,
+        });
 
       await db
         .update(Records)
@@ -68,10 +92,16 @@ export const recordsController = {
         })
         .where(eq(Records.id, recordId));
 
-      const summary = await summarizeRecord({
-        ...record,
-        documentType: record.documentType as DocumentType,
-      });
+      const summary = await summarizeRecord(
+        {
+          ...record,
+          documentType: record.documentType as DocumentType,
+        },
+        {
+          tier,
+          providerDiscipline: record.provider?.discipline ?? null,
+        },
+      );
       const diagnosisMentions = buildDiagnosisMentions(record, summary);
 
       await db.transaction(async (transaction) => {

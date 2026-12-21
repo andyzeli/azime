@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { defaultExtractionTier, type ExtractionTier } from "@azime/contracts";
 import {
   Collapsible,
   CollapsibleContent,
@@ -92,6 +93,9 @@ const getSummaryStatusClassName = (status: string | null | undefined) => {
 
 export default function RecordsPanel({ caseId }: { caseId: string }) {
   const [openingRecordId, setOpeningRecordId] = useState<number | null>(null);
+  const [tierOverrides, setTierOverrides] = useState<
+    Record<number, ExtractionTier>
+  >({});
   const queryClient = useQueryClient();
   const recordsQuery = useQuery(recordsQueryOptions(caseId));
 
@@ -185,77 +189,110 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
         </p>
       ) : (
         <div className="space-y-3">
-          {records.map((record) => (
-            <Collapsible key={record.id}>
-              <div className="rounded-lg bg-gray-50 p-4">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <CollapsibleTrigger className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
-                    <span className="truncate font-medium text-gray-800">
-                      {recordDisplayLabel(record)}
-                    </span>
-                    <span className="text-sm text-slate-500">
-                      View extraction
-                    </span>
-                  </CollapsibleTrigger>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${getSummaryStatusClassName(
-                        summaryStatus(record),
-                      )}`}
-                    >
-                      {getSummaryStatusLabel(summaryStatus(record))}
-                    </span>
-                    {record.url ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => summarizeMutation.mutate(record.id)}
-                          disabled={summarizing.includes(record.id)}
-                          className="text-sm font-medium text-emerald-700 hover:text-emerald-900 disabled:text-emerald-300"
-                        >
-                          {summarizing.includes(record.id)
-                            ? "Summarizing..."
-                            : record.summaryStatus === "completed"
-                              ? "Re-run"
-                              : "Summarize"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleViewDocument(record.id)}
-                          disabled={openingRecordId === record.id}
-                          className="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:text-blue-300"
-                        >
-                          {openingRecordId === record.id
-                            ? "Opening..."
-                            : "View PDF"}
-                        </button>
-                      </>
-                    ) : (
-                      <span className="text-xs font-medium uppercase tracking-wide text-amber-700">
-                        Test data
+          {records.map((record) => {
+            const tier =
+              tierOverrides[record.id] ?? defaultExtractionTier(record);
+            const isSummarizing = summarizing.includes(record.id);
+            return (
+              <Collapsible key={record.id}>
+                <div className="rounded-lg bg-gray-50 p-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <CollapsibleTrigger className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
+                      <span className="truncate font-medium text-gray-800">
+                        {recordDisplayLabel(record)}
                       </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRecord(record.id)}
-                      disabled={deleting.includes(record.id)}
-                      className="text-sm font-medium text-red-600 hover:text-red-800 disabled:text-red-300"
-                    >
-                      {deleting.includes(record.id)
-                        ? "Deleting..."
-                        : "Delete"}
-                    </button>
+                      <span className="text-sm text-slate-500">
+                        View extraction
+                      </span>
+                    </CollapsibleTrigger>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${getSummaryStatusClassName(
+                          summaryStatus(record),
+                        )}`}
+                      >
+                        {getSummaryStatusLabel(summaryStatus(record))}
+                      </span>
+                      {record.url ? (
+                        <>
+                          <div className="inline-flex items-center gap-1.5">
+                            <select
+                              aria-label="Extraction model tier"
+                              title={
+                                tier === "fast"
+                                  ? "Fast tier (lighter model / low thinking)"
+                                  : "Standard tier (full model)"
+                              }
+                              value={tier}
+                              disabled={isSummarizing}
+                              onChange={(event) =>
+                                setTierOverrides((current) => ({
+                                  ...current,
+                                  [record.id]: event.target
+                                    .value as ExtractionTier,
+                                }))
+                              }
+                              className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700 disabled:opacity-50"
+                            >
+                              <option value="standard">Standard</option>
+                              <option value="fast">Fast</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                summarizeMutation.mutate({
+                                  recordId: record.id,
+                                  tier,
+                                })
+                              }
+                              disabled={isSummarizing}
+                              className="text-sm font-medium text-emerald-700 hover:text-emerald-900 disabled:text-emerald-300"
+                            >
+                              {isSummarizing
+                                ? "Summarizing..."
+                                : record.summaryStatus === "completed"
+                                  ? "Re-run"
+                                  : "Summarize"}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleViewDocument(record.id)}
+                            disabled={openingRecordId === record.id}
+                            className="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:text-blue-300"
+                          >
+                            {openingRecordId === record.id
+                              ? "Opening..."
+                              : "View PDF"}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs font-medium uppercase tracking-wide text-amber-700">
+                          Test data
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRecord(record.id)}
+                        disabled={deleting.includes(record.id)}
+                        className="text-sm font-medium text-red-600 hover:text-red-800 disabled:text-red-300"
+                      >
+                        {deleting.includes(record.id)
+                          ? "Deleting..."
+                          : "Delete"}
+                      </button>
+                    </div>
                   </div>
+                  <CollapsibleContent className="mt-4 border-t border-slate-200 pt-4">
+                    <RecordSummaryView
+                      summary={record.parsedSummary}
+                      parseError={record.summaryParseError}
+                    />
+                  </CollapsibleContent>
                 </div>
-                <CollapsibleContent className="mt-4 border-t border-slate-200 pt-4">
-                  <RecordSummaryView
-                    summary={record.parsedSummary}
-                    parseError={record.summaryParseError}
-                  />
-                </CollapsibleContent>
-              </div>
-            </Collapsible>
-          ))}
+              </Collapsible>
+            );
+          })}
         </div>
       )}
 
@@ -276,5 +313,11 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
 const usePendingRecordIds = (mutationKey: string[]) =>
   useMutationState({
     filters: { mutationKey, status: "pending" },
-    select: (mutation) => mutation.state.variables as number,
-  });
+    select: (mutation) => {
+      const vars = mutation.state.variables as
+        | number
+        | { recordId: number }
+        | undefined;
+      return typeof vars === "number" ? vars : vars?.recordId;
+    },
+  }).filter((id): id is number => typeof id === "number");

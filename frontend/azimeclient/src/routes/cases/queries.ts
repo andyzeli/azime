@@ -50,6 +50,7 @@ import {
   type CaseContactDto,
   type PatientCaseDto,
   type CaseRecordDto,
+  type ExtractionTier,
   type PatientQuestionnaireInstanceDto,
   type QuestionnaireDefinition,
   type QuestionnaireType,
@@ -445,13 +446,19 @@ export const fetchRecordDownloadUrl = async (recordId: number) => {
     .then((r) => r.data);
 };
 
-export const summarizeRecord = async (recordId: number) => {
+export const summarizeRecord = async ({
+  recordId,
+  tier,
+}: {
+  recordId: number;
+  tier?: ExtractionTier;
+}) => {
   return axios
     .post<{
       recordId: number;
       summaryStatus: string;
       summary: unknown;
-    }>(`${API_BASE_URL}/records/${recordId}/summarize`)
+    }>(`${API_BASE_URL}/records/${recordId}/summarize`, tier ? { tier } : {})
     .then((r) => r.data);
 };
 export const deleteRecord = async (recordId: number) => {

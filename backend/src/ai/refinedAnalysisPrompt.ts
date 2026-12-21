@@ -72,6 +72,14 @@ is not new evidence. Care that continues unchanged across an injury date (such a
 routine chiropractic care) is baseline care unless the records document a change
 in its frequency, focus, or findings.
 
+High-volume conservative-care visits (such as chiropractic or therapy) may be
+selectively uploaded, with periodic re-examination notes summarizing earlier dates
+or prior measurements (e.g., serial ROM or outcome scores) in a comparison table.
+Do not treat absent individual visits or tests referenced in such a table as
+missing records or evidence gaps; note the provider-reported trajectory as cited
+in that note while weighting it appropriately against physician exams and
+diagnostic studies.
+
 This is preparation for the examination. Do not invent today's findings or answers.
 Return only data matching the output schema, in concise clinical prose.
 `.trim();
