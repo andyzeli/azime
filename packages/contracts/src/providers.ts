@@ -7,6 +7,7 @@ export const providerDisciplineOptions = [
   { value: "primary_care", label: "Primary Care" },
   { value: "orthopedics", label: "Orthopedics" },
   { value: "neurology", label: "Neurology" },
+  { value: "pain_management", label: "Pain Management" },
   { value: "physical_therapy", label: "Physical Therapy" },
   { value: "occupational_therapy", label: "Occupational Therapy" },
   { value: "sports_medicine", label: "Sports Medicine" },
