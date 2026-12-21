@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ProviderDiscipline } from "./providers.js";
 
 export const documentTypeSchema = z.enum([
   "encounter",
@@ -121,6 +122,29 @@ export const completeRecordUploadSchema = z.discriminatedUnion("documentType", [
 ]);
 
 export type DocumentType = z.infer<typeof documentTypeSchema>;
+
+export const extractionTierSchema = z.enum(["standard", "fast"]);
+export type ExtractionTier = z.infer<typeof extractionTierSchema>;
+
+export const summarizeRecordRequestSchema = z
+  .object({
+    tier: extractionTierSchema.optional(),
+  })
+  .strict();
+export type SummarizeRecordRequest = z.infer<
+  typeof summarizeRecordRequestSchema
+>;
+
+// High-volume repetitive conservative-care records default to the lighter extraction tier;
+// staff can still switch any individual record to standard before running or re-running.
+export const defaultExtractionTier = (record: {
+  documentType: DocumentType;
+  provider?: { discipline: ProviderDiscipline } | null;
+}): ExtractionTier =>
+  record.provider?.discipline === "chiropractic" ||
+  record.documentType === "therapy_note"
+    ? "fast"
+    : "standard";
 
 export type RecordDocumentMetadata =
   | z.infer<typeof encounterMetadataSchema>

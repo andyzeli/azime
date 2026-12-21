@@ -28,6 +28,7 @@ Provider weight and volume:
 - Do not let visit count or page volume dictate emphasis in the case-wide summary. Foreground physician evaluations (primary care, orthopedics, neurology, sports medicine), diagnostic imaging/electrodiagnostics, and procedures.
 - Summarize high-frequency conservative care (chiropractic, physical therapy, occupational therapy) concisely as a care course (timeframe, visit volume/frequency, modalities, and reported response) rather than visit by visit.
 - Still include one statusTimeline entry per visit document as required by the schema; for repetitive or templated conservative-care notes, keep each line concise and note when findings repeat prior entries rather than carrying boilerplate.
+- High-volume conservative care (such as chiropractic or therapy) may be uploaded selectively rather than visit by visit. When a re-examination or summary note includes a comparison table citing earlier dates or prior measurements (e.g., serial ROM or outcome scores), note the provider-reported trajectory as cited in that table without treating the absent individual visit notes as missing records or creating separate timeline entries for unuploaded visits.
 `;
 
 // "2024-04-18, specific injury: Motor vehicle collision"

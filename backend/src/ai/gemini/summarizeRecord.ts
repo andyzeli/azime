@@ -1,10 +1,14 @@
-import { getGeminiThinkingConfig } from "../reasoningConfig.js";
 import { CanonicalDiagnoses, PatientCase, Records } from "../../db/schema.js";
 import { db } from "../../db/index.js";
 import { asc, eq, inArray } from "drizzle-orm";
 import { getGcsFileUri } from "../../storage/googleCloudStorage.js";
-import { getGeminiClient, getGeminiModelName } from "./client.js";
-import type { DocumentType, StoredExtraction } from "@azime/contracts";
+import { getGeminiClient, getGeminiExtractionConfig } from "./client.js";
+import type {
+  DocumentType,
+  ExtractionTier,
+  ProviderDiscipline,
+  StoredExtraction,
+} from "@azime/contracts";
 import { buildExtractionPrompt } from "./buildExtraction.js";
 import {
   createStoredSchema,
@@ -16,6 +20,10 @@ import { ZodError, z } from "zod";
 
 export const summarizeRecord = async <T extends DocumentType>(
   record: Records & { documentType: T },
+  options: {
+    tier?: ExtractionTier;
+    providerDiscipline?: ProviderDiscipline | null;
+  } = {},
 ): Promise<StoredExtraction<T>> => {
   if (!record.url) {
     throw new Error("Record is missing a storage object key");
@@ -50,6 +58,7 @@ export const summarizeRecord = async <T extends DocumentType>(
     documentType: record.documentType as DocumentType,
     date: record.eventDate ?? null,
     documentMetadata: record.metadata ?? null,
+    providerDiscipline: options.providerDiscipline ?? null,
     diagnosisContext: context,
     caseRegions: usesRegionContext ? caseRegions : undefined,
   });
@@ -58,9 +67,11 @@ export const summarizeRecord = async <T extends DocumentType>(
   const storedSchema = createStoredSchema(config.schema, record.documentType);
 
   const respJsonSchema = toGeminiResponseSchema(config.schema);
+  const tier = options.tier ?? "standard";
+  const { model, thinkingConfig } = getGeminiExtractionConfig(tier);
 
   const response = await client.models.generateContent({
-    model: getGeminiModelName(),
+    model,
     contents: [
       {
         fileData: {
@@ -74,13 +85,13 @@ export const summarizeRecord = async <T extends DocumentType>(
       systemInstruction: config.systemPrompt,
       responseMimeType: "application/json",
       responseSchema: respJsonSchema,
-      thinkingConfig: getGeminiThinkingConfig("GEMINI"),
+      thinkingConfig,
     },
   });
 
   // ON_DEMAND_PRIORITY = served at priority; ON_DEMAND = downgraded to standard.
   console.log(
-    `Gemini extraction: record ${record.id}, ${response.usageMetadata?.trafficType}, ${response.usageMetadata?.totalTokenCount} tokens`,
+    `Gemini extraction: record ${record.id}, tier=${tier}, model=${model}, ${response.usageMetadata?.trafficType}, ${response.usageMetadata?.totalTokenCount} tokens`,
   );
 
   if (!response.text) {

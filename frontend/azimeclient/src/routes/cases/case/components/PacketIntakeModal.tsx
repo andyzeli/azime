@@ -681,6 +681,13 @@ export function PacketIntakeModal({
     setSelectedPages(buildContiguousRange(start, end, packet.pageCount));
   }, [packet, anchorPage, focusedPage]);
 
+  const handleTogglePageInSlice = useCallback(() => {
+    if (!packet) return;
+    setSelectedPages((current) =>
+      togglePageInSelection(current, focusedPage, packet.pageCount),
+    );
+  }, [packet, focusedPage]);
+
   const handleToggleSkipPage = useCallback(() => {
     if (!packet) return;
     const currentStatus = pageStatuses[focusedPage] ?? "unassigned";
@@ -693,18 +700,26 @@ export function PacketIntakeModal({
     setPageStatuses(nextStatuses);
 
     if (nextStatus === "skipped") {
+      const remainingSelection = selectedPages.filter(
+        (page) => page !== focusedPage,
+      );
       const nextPage = findNextUnhandledPage(
         nextStatuses,
         focusedPage,
         packet.pageCount,
       );
-      if (nextPage !== null) {
+      if (remainingSelection.length > 0) {
+        setSelectedPages(remainingSelection);
+        if (nextPage !== null) {
+          setFocusedPage(nextPage);
+        }
+      } else if (nextPage !== null) {
         setFocusedPage(nextPage);
         setAnchorPage(nextPage);
         setSelectedPages([nextPage]);
       }
     }
-  }, [packet, pageStatuses, focusedPage]);
+  }, [packet, pageStatuses, focusedPage, selectedPages]);
 
   const handleRotatePage = useCallback(() => {
     setRotations((current) => ({
@@ -774,6 +789,10 @@ export function PacketIntakeModal({
         event.preventDefault();
         handleSetEndHere();
         focusViewer();
+      } else if (event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        handleTogglePageInSlice();
+        focusViewer();
       } else if (event.key.toLowerCase() === "d") {
         event.preventDefault();
         focusDocumentType();
@@ -800,6 +819,7 @@ export function PacketIntakeModal({
     handleSliceAndUpload,
     handleSetStartHere,
     handleSetEndHere,
+    handleTogglePageInSlice,
     handleToggleSkipPage,
     handleRotatePage,
     focusViewer,
@@ -818,6 +838,8 @@ export function PacketIntakeModal({
     }
     onOpenChange(nextOpen);
   };
+
+  const isFocusedInSelection = selectedPages.includes(focusedPage);
 
   const needsProvider =
     documentType === "encounter" ||
@@ -988,10 +1010,10 @@ export function PacketIntakeModal({
                   </div>
                   <div className="rounded-md bg-slate-50 p-2.5">
                     <div className="font-semibold text-slate-800">
-                      Shift+Click rail
+                      A toggle · Shift+Click
                     </div>
                     <div className="mt-0.5">
-                      Same range selection as Mac Preview (⌘+Click toggles).
+                      Press A (or Ctrl/⌘+Click) to add/drop non-sequential pages.
                     </div>
                   </div>
                   <div className="rounded-md bg-slate-50 p-2.5">
@@ -1144,6 +1166,25 @@ export function PacketIntakeModal({
                       End here
                       <kbd className="rounded bg-blue-100 px-1 font-mono text-[10px] text-blue-700">
                         E
+                      </kbd>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        isFocusedInSelection && selectedPages.length === 1
+                      }
+                      onClick={handleTogglePageInSlice}
+                      className={[
+                        "inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium disabled:opacity-40",
+                        isFocusedInSelection
+                          ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+                      ].join(" ")}
+                      title="Add or remove current page from slice (A) — equivalent to Ctrl/⌘+Click"
+                    >
+                      {isFocusedInSelection ? "Drop page" : "Add page"}
+                      <kbd className="rounded bg-slate-100 px-1 font-mono text-[10px] text-slate-500">
+                        A
                       </kbd>
                     </button>
                     <button

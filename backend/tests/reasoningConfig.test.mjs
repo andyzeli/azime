@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  defaultExtractionTier,
+  summarizeRecordRequestSchema,
+} from "@azime/contracts";
+import {
   getGeminiThinkingConfig,
   getOpenAIReasoning,
 } from "../dist/ai/reasoningConfig.js";
+import { getGeminiExtractionConfig } from "../dist/ai/gemini/client.js";
 
 test("optional reasoning settings preserve defaults and validate explicit choices", (t) => {
   const prefix = "AZIME_TEST_REASONING";
@@ -44,4 +49,82 @@ test("optional reasoning settings preserve defaults and validate explicit choice
     process.env[budgetKey] = budget;
     assert.throws(() => getGeminiThinkingConfig(prefix), /THINKING_BUDGET/);
   }
+});
+
+test("extraction tier defaults to fast for chiropractic and therapy notes, standard otherwise", () => {
+  assert.equal(
+    defaultExtractionTier({
+      documentType: "encounter",
+      provider: { discipline: "chiropractic" },
+    }),
+    "fast",
+  );
+  assert.equal(
+    defaultExtractionTier({
+      documentType: "therapy_note",
+      provider: { discipline: "physical_therapy" },
+    }),
+    "fast",
+  );
+  assert.equal(
+    defaultExtractionTier({
+      documentType: "encounter",
+      provider: { discipline: "orthopedics" },
+    }),
+    "standard",
+  );
+  assert.equal(
+    defaultExtractionTier({
+      documentType: "imaging_report",
+      provider: null,
+    }),
+    "standard",
+  );
+
+  assert.deepEqual(summarizeRecordRequestSchema.parse({}), {});
+  assert.deepEqual(summarizeRecordRequestSchema.parse({ tier: "fast" }), {
+    tier: "fast",
+  });
+  assert.equal(
+    summarizeRecordRequestSchema.safeParse({ tier: "turbo" }).success,
+    false,
+  );
+});
+
+test("extraction Gemini config resolves standard and fast tiers with safe fallbacks", (t) => {
+  const keys = [
+    "GEMINI_MODEL",
+    "GEMINI_THINKING_LEVEL",
+    "GEMINI_THINKING_BUDGET",
+    "GEMINI_FAST_MODEL",
+    "GEMINI_FAST_THINKING_LEVEL",
+    "GEMINI_FAST_THINKING_BUDGET",
+  ];
+  const previous = keys.map((key) => process.env[key]);
+  t.after(() =>
+    keys.forEach((key, index) => {
+      if (previous[index] === undefined) delete process.env[key];
+      else process.env[key] = previous[index];
+    }),
+  );
+  keys.forEach((key) => delete process.env[key]);
+
+  process.env.GEMINI_MODEL = "gemini-4-neon";
+  process.env.GEMINI_THINKING_LEVEL = "high";
+
+  assert.deepEqual(getGeminiExtractionConfig("standard"), {
+    model: "gemini-4-neon",
+    thinkingConfig: { thinkingLevel: "HIGH" },
+  });
+  assert.deepEqual(getGeminiExtractionConfig("fast"), {
+    model: "gemini-4-neon",
+    thinkingConfig: { thinkingLevel: "LOW" },
+  });
+
+  process.env.GEMINI_FAST_MODEL = "gemini-3.8-flash";
+  process.env.GEMINI_FAST_THINKING_LEVEL = "minimal";
+  assert.deepEqual(getGeminiExtractionConfig("fast"), {
+    model: "gemini-3.8-flash",
+    thinkingConfig: { thinkingLevel: "MINIMAL" },
+  });
 });
