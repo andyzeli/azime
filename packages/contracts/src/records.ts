@@ -172,12 +172,6 @@ export const extractionModelOptions = [
     model: "gemini-4-carbon",
     thinkingLevel: "high",
   },
-  {
-    id: "gemini-4-argon:high",
-    label: "4 Argon (High)",
-    model: "gemini-4-argon",
-    thinkingLevel: "high",
-  },
 ] as const;
 
 const extractionModelPresetIds = extractionModelOptions.map(

@@ -45,6 +45,9 @@ import {
   type SaveCaseReportRequest,
   practiceSettingsSchema,
   type PracticeSettings,
+  aiModelSettingsResponseSchema,
+  aiModelSettingsSchema,
+  type AiModelSettings,
   saveCaseOpinionsRequestSchema,
   type SaveCaseOpinionsRequest,
   type CaseContactDto,
@@ -736,6 +739,20 @@ export const savePracticeSettings = (settings: PracticeSettings) =>
   axios
     .put<unknown>(`${API_BASE_URL}/practice-settings`, practiceSettingsSchema.parse(settings))
     .then((response) => practiceSettingsSchema.parse(response.data));
+
+// Practice-wide AI model preset selections for all pipeline passes.
+export const aiModelSettingsQueryOptions = queryOptions({
+  queryKey: ["aiModelSettings"],
+  queryFn: () =>
+    axios
+      .get<unknown>(`${API_BASE_URL}/ai-model-settings`)
+      .then((response) => aiModelSettingsResponseSchema.parse(response.data)),
+});
+
+export const saveAiModelSettings = (settings: AiModelSettings) =>
+  axios
+    .put<unknown>(`${API_BASE_URL}/ai-model-settings`, aiModelSettingsSchema.parse(settings))
+    .then((response) => aiModelSettingsResponseSchema.parse(response.data));
 
 export const generateCaseReport = (caseId: string) =>
   axios

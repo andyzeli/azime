@@ -1,21 +1,19 @@
-import {
-  getGeminiThinkingConfig,
-  getOpenAIReasoning,
-} from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { generateWithClaude } from "./claude/client.js";
 import { ZodError, z } from "zod";
 import { NotImplementedError } from "../errors/notImplementedError.js";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
 import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
+import {
   buildPreExamAnalysisUserPrompt,
   buildPEASystemPrompt,
 } from "./preExamAnalysisPrompt.js";
 import {
-  preExamAnalysisProviderSchema,
   preExamAnalysisSchema,
   storedPreExamAnalysisSchema,
-  type PreExamAnalysisProvider,
   type StoredPreExamAnalysis,
   type Region,
 } from "@azime/contracts";
@@ -35,18 +33,13 @@ const assertPreExamAnalysisReady = () => {
   );
 };
 
-const getPreExamAnalysisProvider = (): PreExamAnalysisProvider => {
-  const provider = process.env.PRE_EXAM_ANALYSIS_PROVIDER ?? "gemini";
-  return preExamAnalysisProviderSchema.parse(provider);
-};
-
 const generateWithGemini = async (
   prompt: string,
   systemPrompt: string,
-  schema: z.ZodType
+  schema: z.ZodType,
+  modelConfig: ResolvedPassModelConfig
 ): Promise<GeneratedResponse> => {
-  const model =
-    process.env.PRE_EXAM_ANALYSIS_GEMINI_MODEL ?? getGeminiModelName();
+  const model = modelConfig.model ?? getGeminiModelName();
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
@@ -54,7 +47,7 @@ const generateWithGemini = async (
       systemInstruction: systemPrompt,
       responseMimeType: "application/json",
       responseJsonSchema: toResponseJsonSchema(schema),
-      thinkingConfig: getGeminiThinkingConfig("PRE_EXAM_ANALYSIS_GEMINI"),
+      thinkingConfig: modelConfig.geminiThinkingConfig,
     },
   });
 
@@ -69,9 +62,10 @@ const generateWithOpenAI = async (
   prompt: string,
   systemPrompt: string,
   schema: z.ZodType,
-  name: string
+  name: string,
+  modelConfig: ResolvedPassModelConfig
 ): Promise<GeneratedResponse> => {
-  const model = process.env.PRE_EXAM_ANALYSIS_OPENAI_MODEL;
+  const model = modelConfig.model;
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!model) {
@@ -82,7 +76,7 @@ const generateWithOpenAI = async (
 
   if (!apiKey) {
     throw new Error(
-      "OPENAI_API_KEY is required when PRE_EXAM_ANALYSIS_PROVIDER=openai"
+      "OPENAI_API_KEY is required when pre-exam analysis uses OpenAI"
     );
   }
 
@@ -91,7 +85,7 @@ const generateWithOpenAI = async (
     instructions: systemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning("PRE_EXAM_ANALYSIS"),
+    reasoning: modelConfig.openAIReasoning,
     text: {
       format: {
         type: "json_schema",
@@ -116,19 +110,21 @@ export const generatePreExamJson = async (
   schema: z.ZodType,
   name: string
 ) => {
-  const provider = getPreExamAnalysisProvider();
+  const modelConfig = await getEffectivePassModelConfig("preExamAnalysis");
+  const { provider } = modelConfig;
   const response =
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: "PRE_EXAM_ANALYSIS",
-          model: process.env.PRE_EXAM_ANALYSIS_CLAUDE_MODEL,
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt,
           prompt,
           schema,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(prompt, systemPrompt, schema, name)
-        : await generateWithGemini(prompt, systemPrompt, schema);
+        ? await generateWithOpenAI(prompt, systemPrompt, schema, name, modelConfig)
+        : await generateWithGemini(prompt, systemPrompt, schema, modelConfig);
 
   try {
     return {

@@ -1,19 +1,20 @@
-import { getGeminiThinkingConfig, getOpenAIReasoning } from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { generateWithClaude } from "./claude/client.js";
 import { ZodError, z } from "zod";
 import { NotImplementedError } from "../errors/notImplementedError.js";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
 import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
+import {
   buildRefinedAnalysisUserPrompt,
   refinedAnalysisSystemPrompt,
   type RefinedAnalysisInput,
 } from "./refinedAnalysisPrompt.js";
 import {
-  refinedAnalysisProviderSchema,
   refinedAnalysisSchema,
   storedRefinedAnalysisSchema,
-  type RefinedAnalysisProvider,
   type StoredRefinedAnalysis,
 } from "./refinedAnalysisSchema.js";
 
@@ -31,16 +32,11 @@ const toResponseJsonSchema = (schema: z.ZodType) =>
 //   );
 // };
 
-const getRefinedAnalysisProvider = (): RefinedAnalysisProvider => {
-  const provider = process.env.REFINED_ANALYSIS_PROVIDER ?? "gemini";
-  return refinedAnalysisProviderSchema.parse(provider);
-};
-
 const generateWithGemini = async (
-  prompt: string
+  prompt: string,
+  modelConfig: ResolvedPassModelConfig
 ): Promise<GeneratedResponse> => {
-  const model =
-    process.env.REFINED_ANALYSIS_GEMINI_MODEL ?? getGeminiModelName();
+  const model = modelConfig.model ?? getGeminiModelName();
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
@@ -48,7 +44,7 @@ const generateWithGemini = async (
       systemInstruction: refinedAnalysisSystemPrompt,
       responseMimeType: "application/json",
       responseJsonSchema: toResponseJsonSchema(refinedAnalysisSchema),
-      thinkingConfig: getGeminiThinkingConfig("REFINED_ANALYSIS_GEMINI"),
+      thinkingConfig: modelConfig.geminiThinkingConfig,
     },
   });
 
@@ -60,9 +56,10 @@ const generateWithGemini = async (
 };
 
 const generateWithOpenAI = async (
-  prompt: string
+  prompt: string,
+  modelConfig: ResolvedPassModelConfig
 ): Promise<GeneratedResponse> => {
-  const model = process.env.REFINED_ANALYSIS_OPENAI_MODEL;
+  const model = modelConfig.model;
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!model) {
@@ -73,7 +70,7 @@ const generateWithOpenAI = async (
 
   if (!apiKey) {
     throw new Error(
-      "OPENAI_API_KEY is required when REFINED_ANALYSIS_PROVIDER=openai"
+      "OPENAI_API_KEY is required when refined analysis uses OpenAI"
     );
   }
 
@@ -82,7 +79,7 @@ const generateWithOpenAI = async (
     instructions: refinedAnalysisSystemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning("REFINED_ANALYSIS"),
+    reasoning: modelConfig.openAIReasoning,
     text: {
       format: {
         type: "json_schema",
@@ -105,20 +102,22 @@ export const makeRefinedAnalysis = async (
 ): Promise<StoredRefinedAnalysis> => {
   //assertRefinedAnalysisReady();
 
-  const provider = getRefinedAnalysisProvider();
+  const modelConfig = await getEffectivePassModelConfig("refinedAnalysis");
+  const { provider } = modelConfig;
   const prompt = buildRefinedAnalysisUserPrompt(input);
   const response =
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: "REFINED_ANALYSIS",
-          model: process.env.REFINED_ANALYSIS_CLAUDE_MODEL,
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt: refinedAnalysisSystemPrompt,
           prompt,
           schema: refinedAnalysisSchema,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt);
+        ? await generateWithOpenAI(prompt, modelConfig)
+        : await generateWithGemini(prompt, modelConfig);
 
   let parsedJson: unknown;
 

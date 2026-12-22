@@ -23,3 +23,4 @@ export * from "./contacts.js";
 export * from "./practice.js";
 export * from "./recordLabels.js";
 export * from "./recordReviewAnalysis.js";
+export * from "./aiModels.js";

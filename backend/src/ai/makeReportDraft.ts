@@ -1,31 +1,38 @@
-import { getGeminiThinkingConfig, getOpenAIReasoning } from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { generateWithClaude } from "./claude/client.js";
-import {
-  reportProviderSchema,
-  type CaseReportResponse,
-  type DraftInput,
-} from "@azime/contracts";
+import type { CaseReportResponse, DraftInput } from "@azime/contracts";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
+import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
 import { buildReportDraftRequest } from "./reportDraftPrompt.js";
 
 type Source = NonNullable<CaseReportResponse["source"]>;
 
-const generateWithGemini = async (prompt: string, systemPrompt: string) => {
-  const model = process.env.REPORT_DRAFT_GEMINI_MODEL ?? getGeminiModelName();
+const generateWithGemini = async (
+  prompt: string,
+  systemPrompt: string,
+  modelConfig: ResolvedPassModelConfig,
+) => {
+  const model = modelConfig.model ?? getGeminiModelName();
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
     config: {
       systemInstruction: systemPrompt,
-      thinkingConfig: getGeminiThinkingConfig("REPORT_DRAFT_GEMINI"),
+      thinkingConfig: modelConfig.geminiThinkingConfig,
     },
   });
   return { model, text: response.text };
 };
 
-const generateWithOpenAI = async (prompt: string, systemPrompt: string) => {
-  const model = process.env.REPORT_DRAFT_OPENAI_MODEL;
+const generateWithOpenAI = async (
+  prompt: string,
+  systemPrompt: string,
+  modelConfig: ResolvedPassModelConfig,
+) => {
+  const model = modelConfig.model;
   const apiKey = process.env.OPENAI_API_KEY;
   if (!model)
     throw new Error(
@@ -33,14 +40,14 @@ const generateWithOpenAI = async (prompt: string, systemPrompt: string) => {
     );
   if (!apiKey)
     throw new Error(
-      "OPENAI_API_KEY is required when REPORT_DRAFT_PROVIDER=openai",
+      "OPENAI_API_KEY is required when report draft uses OpenAI",
     );
   const response = await new OpenAI({ apiKey }).responses.create({
     model,
     instructions: systemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning("REPORT_DRAFT"),
+    reasoning: modelConfig.openAIReasoning,
   });
   return { model, text: response.output_text };
 };
@@ -50,21 +57,21 @@ const generateWithOpenAI = async (prompt: string, systemPrompt: string) => {
 export const makeReportDraft = async (
   input: DraftInput,
 ): Promise<{ report: string; source: Source }> => {
-  const provider = reportProviderSchema.parse(
-    process.env.REPORT_DRAFT_PROVIDER ?? "gemini",
-  );
+  const modelConfig = await getEffectivePassModelConfig("reportDraft");
+  const { provider } = modelConfig;
   const { userPrompt, systemPrompt } = buildReportDraftRequest(input);
   const { model, text } =
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: "REPORT_DRAFT",
-          model: process.env.REPORT_DRAFT_CLAUDE_MODEL,
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt,
           prompt: userPrompt,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(userPrompt, systemPrompt)
-        : await generateWithGemini(userPrompt, systemPrompt);
+        ? await generateWithOpenAI(userPrompt, systemPrompt, modelConfig)
+        : await generateWithGemini(userPrompt, systemPrompt, modelConfig);
   // Models sometimes wrap the whole answer in a code fence.
   const report = (text ?? "")
     .trim()

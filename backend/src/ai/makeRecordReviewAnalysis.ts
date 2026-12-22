@@ -1,8 +1,6 @@
-import { getGeminiThinkingConfig, getOpenAIReasoning } from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { ZodError, z } from "zod";
 import {
-  recordReviewAnalysisProviderSchema,
   recordReviewAnalysisSchema,
   storedRecordReviewAnalysisSchema,
   type RecordReviewInput,
@@ -11,19 +9,26 @@ import {
 import { generateWithClaude } from "./claude/client.js";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
 import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
+import {
   buildRecordReviewAnalysisUserPrompt,
   recordReviewAnalysisSystemPrompt,
 } from "./recordReviewAnalysisPrompt.js";
 
-// Runs on the post-exam analysis settings (POST_EXAM_ANALYSIS_*): same kind of pass,
-// so the same provider, model and effort.
+// Runs on the post-exam analysis settings (POST_EXAM_ANALYSIS_* / postExamAnalysis):
+// same kind of pass, so the same provider, model and effort.
 const PREFIX = "POST_EXAM_ANALYSIS";
 
 const jsonSchema = () =>
   z.toJSONSchema(recordReviewAnalysisSchema, { target: "draft-7" });
 
-const generateWithGemini = async (prompt: string) => {
-  const model = process.env[`${PREFIX}_GEMINI_MODEL`] ?? getGeminiModelName();
+const generateWithGemini = async (
+  prompt: string,
+  modelConfig: ResolvedPassModelConfig,
+) => {
+  const model = modelConfig.model ?? getGeminiModelName();
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
@@ -31,25 +36,28 @@ const generateWithGemini = async (prompt: string) => {
       systemInstruction: recordReviewAnalysisSystemPrompt,
       responseMimeType: "application/json",
       responseJsonSchema: jsonSchema(),
-      thinkingConfig: getGeminiThinkingConfig(`${PREFIX}_GEMINI`),
+      thinkingConfig: modelConfig.geminiThinkingConfig,
     },
   });
   return { model, text: response.text };
 };
 
-const generateWithOpenAI = async (prompt: string) => {
-  const model = process.env[`${PREFIX}_OPENAI_MODEL`];
+const generateWithOpenAI = async (
+  prompt: string,
+  modelConfig: ResolvedPassModelConfig,
+) => {
+  const model = modelConfig.model;
   const apiKey = process.env.OPENAI_API_KEY;
   if (!model)
     throw new Error(`${PREFIX}_OPENAI_MODEL is required when ${PREFIX}_PROVIDER=openai`);
   if (!apiKey)
-    throw new Error(`OPENAI_API_KEY is required when ${PREFIX}_PROVIDER=openai`);
+    throw new Error("OPENAI_API_KEY is required when record review analysis uses OpenAI");
   const response = await new OpenAI({ apiKey }).responses.create({
     model,
     instructions: recordReviewAnalysisSystemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning(PREFIX),
+    reasoning: modelConfig.openAIReasoning,
     text: {
       format: {
         type: "json_schema",
@@ -65,22 +73,22 @@ const generateWithOpenAI = async (prompt: string) => {
 export const makeRecordReviewAnalysis = async (
   input: RecordReviewInput,
 ): Promise<StoredRecordReviewAnalysis> => {
-  const provider = recordReviewAnalysisProviderSchema.parse(
-    process.env[`${PREFIX}_PROVIDER`] ?? "gemini",
-  );
+  const modelConfig = await getEffectivePassModelConfig("postExamAnalysis");
+  const { provider } = modelConfig;
   const prompt = buildRecordReviewAnalysisUserPrompt(input);
   const response =
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: PREFIX,
-          model: process.env[`${PREFIX}_CLAUDE_MODEL`],
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt: recordReviewAnalysisSystemPrompt,
           prompt,
           schema: recordReviewAnalysisSchema,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt);
+        ? await generateWithOpenAI(prompt, modelConfig)
+        : await generateWithGemini(prompt, modelConfig);
   if (!response.text)
     throw new Error(`${provider} returned an empty record review analysis`);
 

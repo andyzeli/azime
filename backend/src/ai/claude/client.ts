@@ -4,17 +4,20 @@ import type { z } from "zod";
 import { getClaudeEffort } from "../reasoningConfig.js";
 
 // Shared by every pass's Claude branch. Thinking is left at the model default
-// (adaptive on current models); depth is set with <PREFIX>_CLAUDE_EFFORT.
+// (adaptive on current models); depth is set with <PREFIX>_CLAUDE_EFFORT or an
+// explicit override from AI model settings.
 // Sampling params (temperature) are not sent: current Claude models reject them.
 export const generateWithClaude = async ({
   envPrefix,
   model,
+  effort: effortOverride,
   systemPrompt,
   prompt,
   schema,
 }: {
   envPrefix: string;
   model: string | undefined;
+  effort?: ReturnType<typeof getClaudeEffort>;
   systemPrompt: string;
   prompt: string;
   // Omit for free-text output (report draft).
@@ -32,7 +35,7 @@ export const generateWithClaude = async ({
     );
   }
 
-  const effort = getClaudeEffort(envPrefix);
+  const effort = effortOverride ?? getClaudeEffort(envPrefix);
 
   // Streamed so long outputs don't hit the SDK's non-streaming timeout.
   const message = await new Anthropic().beta.messages

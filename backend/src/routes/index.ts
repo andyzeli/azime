@@ -21,6 +21,7 @@ import { recordReviewAnalysisController } from "../controllers/recordReviewAnaly
 import { amaCandidatesController } from "../controllers/amaCandidatesController.js";
 import { amaRatingController } from "../controllers/amaRatingController.js";
 import { reportController } from "../controllers/reportController.js";
+import { aiModelSettingsController } from "../controllers/aiModelSettingsController.js";
 import { regionDiagnosesController } from "../controllers/regionDiagnosesController.js";
 import { getUserEmail, isTablet } from "../tablet.js";
 
@@ -170,6 +171,8 @@ export const registerRoutes = (app: FastifyInstance) => {
   app.get("/cases/:caseId/report/:reportId/pdf", reportController.pdfHandler);
   app.get("/practice-settings", reportController.getPracticeSettingsHandler);
   app.put("/practice-settings", reportController.savePracticeSettingsHandler);
+  app.get("/ai-model-settings", aiModelSettingsController.getHandler);
+  app.put("/ai-model-settings", aiModelSettingsController.saveHandler);
   app.get(
     "/cases/:caseId/past-medical-history",
     reportController.getPastMedicalHistoryHandler

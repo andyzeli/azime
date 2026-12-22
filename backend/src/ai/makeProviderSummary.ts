@@ -1,8 +1,11 @@
-import { getGeminiThinkingConfig, getOpenAIReasoning } from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { generateWithClaude } from "./claude/client.js";
 import { ZodError, z } from "zod";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
+import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
 import {
   buildProviderSummaryUserPrompt,
   providerSummarySystemPrompt,
@@ -14,11 +17,9 @@ import {
   sanitizeKeyRecordIds,
 } from "./conservativeCareRollup.js";
 import {
-  providerSummaryProviderSchema,
   providerSummaryResponseSchema,
   storedProviderSummaryItemSchema,
   type ProviderSummary,
-  type ProviderSummaryProvider,
 } from "@azime/contracts";
 
 type GeneratedResponse = {
@@ -68,23 +69,13 @@ export const isDegenerateSummaryText = (text: string): boolean => {
 const toResponseJsonSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, { target: "draft-7" });
 
-const getProviderSummaryProvider = (): ProviderSummaryProvider => {
-  const provider =
-    process.env.PROVIDER_SUMMARY_PROVIDER ??
-    process.env.CASE_SUMMARY_PROVIDER ??
-    "gemini";
-  return providerSummaryProviderSchema.parse(provider);
-};
-
 const generateWithGemini = async (
   prompt: string,
   input: ProviderSummaryInput,
+  modelConfig: ResolvedPassModelConfig,
 ): Promise<GeneratedResponse> => {
-  const model =
-    process.env.PROVIDER_SUMMARY_GEMINI_MODEL ??
-    process.env.CASE_SUMMARY_GEMINI_MODEL ??
-    getGeminiModelName();
-  const thinkingConfig = getGeminiThinkingConfig("PROVIDER_SUMMARY_GEMINI");
+  const model = modelConfig.model ?? getGeminiModelName();
+  const thinkingConfig = modelConfig.geminiThinkingConfig;
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
@@ -116,10 +107,9 @@ const generateWithGemini = async (
 
 const generateWithOpenAI = async (
   prompt: string,
+  modelConfig: ResolvedPassModelConfig,
 ): Promise<GeneratedResponse> => {
-  const model =
-    process.env.PROVIDER_SUMMARY_OPENAI_MODEL ??
-    process.env.CASE_SUMMARY_OPENAI_MODEL;
+  const model = modelConfig.model;
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!model) {
@@ -130,7 +120,7 @@ const generateWithOpenAI = async (
 
   if (!apiKey) {
     throw new Error(
-      "OPENAI_API_KEY is required when PROVIDER_SUMMARY_PROVIDER=openai",
+      "OPENAI_API_KEY is required when provider summary uses OpenAI",
     );
   }
 
@@ -139,7 +129,7 @@ const generateWithOpenAI = async (
     instructions: providerSummarySystemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning("PROVIDER_SUMMARY"),
+    reasoning: modelConfig.openAIReasoning,
     text: {
       format: {
         type: "json_schema",
@@ -160,22 +150,22 @@ const generateWithOpenAI = async (
 export const makeProviderSummary = async (
   input: ProviderSummaryInput,
 ): Promise<ProviderSummary> => {
-  const provider = getProviderSummaryProvider();
+  const modelConfig = await getEffectivePassModelConfig("providerSummary");
+  const { provider } = modelConfig;
   const prompt = buildProviderSummaryUserPrompt(input);
   const response =
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: "PROVIDER_SUMMARY",
-          model:
-            process.env.PROVIDER_SUMMARY_CLAUDE_MODEL ??
-            process.env.CASE_SUMMARY_CLAUDE_MODEL,
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt: providerSummarySystemPrompt,
           prompt,
           schema: providerSummaryResponseSchema,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt, input);
+        ? await generateWithOpenAI(prompt, modelConfig)
+        : await generateWithGemini(prompt, input, modelConfig);
 
   let parsedJson: unknown;
 

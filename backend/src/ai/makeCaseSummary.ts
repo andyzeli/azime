@@ -1,4 +1,3 @@
-import { getGeminiThinkingConfig, getOpenAIReasoning } from "./reasoningConfig.js";
 import OpenAI from "openai";
 import { generateWithClaude } from "./claude/client.js";
 import { ZodError, z } from "zod";
@@ -11,12 +10,14 @@ import {
   type ConservativeCareRollup,
 } from "./conservativeCareRollup.js";
 import { isDegenerateSummaryText } from "./makeProviderSummary.js";
+import {
+  getEffectivePassModelConfig,
+  type ResolvedPassModelConfig,
+} from "./passModelConfig.js";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 import {
   caseClinicalSummarySchema,
-  caseSummaryProviderSchema,
   storedCaseClinicalSummarySchema,
-  type CaseSummaryProvider,
   type ProviderSummary,
   type StoredCaseClinicalSummary,
 } from "@azime/contracts";
@@ -31,25 +32,13 @@ type GeneratedResponse = {
 const toResponseJsonSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, { target: "draft-7" });
 
-const getCaseSummaryProvider = (): CaseSummaryProvider => {
-  const provider = process.env.CASE_SUMMARY_PROVIDER ?? "gemini";
-  const parsedProvider = caseSummaryProviderSchema.safeParse(provider);
-
-  if (!parsedProvider.success) {
-    throw new Error(
-      `CASE_SUMMARY_PROVIDER must be "gemini", "openai", or "claude"; received "${provider}"`,
-    );
-  }
-
-  return parsedProvider.data;
-};
-
 const generateWithGemini = async (
   prompt: string,
   meta: { recordCount: number; rollupCount: number },
+  modelConfig: ResolvedPassModelConfig,
 ): Promise<GeneratedResponse> => {
-  const model = process.env.CASE_SUMMARY_GEMINI_MODEL ?? getGeminiModelName();
-  const thinkingConfig = getGeminiThinkingConfig("CASE_SUMMARY_GEMINI");
+  const model = modelConfig.model ?? getGeminiModelName();
+  const thinkingConfig = modelConfig.geminiThinkingConfig;
   const responseJsonSchema = toResponseJsonSchema(caseClinicalSummarySchema);
   const response = await getGeminiClient().models.generateContent({
     model,
@@ -82,8 +71,9 @@ const generateWithGemini = async (
 
 const generateWithOpenAI = async (
   prompt: string,
+  modelConfig: ResolvedPassModelConfig,
 ): Promise<GeneratedResponse> => {
-  const model = process.env.CASE_SUMMARY_OPENAI_MODEL;
+  const model = modelConfig.model;
 
   if (!model) {
     throw new Error(
@@ -95,7 +85,7 @@ const generateWithOpenAI = async (
 
   if (!apiKey) {
     throw new Error(
-      "OPENAI_API_KEY is required when CASE_SUMMARY_PROVIDER=openai",
+      "OPENAI_API_KEY is required when case summary uses OpenAI",
     );
   }
 
@@ -104,7 +94,7 @@ const generateWithOpenAI = async (
     instructions: caseSummarySystemPrompt,
     input: prompt,
     store: false,
-    reasoning: getOpenAIReasoning("CASE_SUMMARY"),
+    reasoning: modelConfig.openAIReasoning,
     text: {
       format: {
         type: "json_schema",
@@ -127,7 +117,8 @@ export const makeCaseSummary = async (
   caseBaseData: Partial<PatientCase>,
   providerSummaries?: readonly ProviderSummary[],
 ): Promise<StoredCaseClinicalSummary> => {
-  const provider = getCaseSummaryProvider();
+  const modelConfig = await getEffectivePassModelConfig("caseSummary");
+  const { provider } = modelConfig;
   const { records, conservativeCareRollups } = buildCompressedCaseSummaryInput(
     aggregateInput,
     providerSummaries,
@@ -143,17 +134,22 @@ export const makeCaseSummary = async (
     provider === "claude"
       ? await generateWithClaude({
           envPrefix: "CASE_SUMMARY",
-          model: process.env.CASE_SUMMARY_CLAUDE_MODEL,
+          model: modelConfig.model,
+          effort: modelConfig.claudeEffort,
           systemPrompt: caseSummarySystemPrompt,
           prompt,
           schema: caseClinicalSummarySchema,
         })
       : provider === "openai"
-        ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt, {
-            recordCount: records.length,
-            rollupCount: conservativeCareRollups.length,
-          });
+        ? await generateWithOpenAI(prompt, modelConfig)
+        : await generateWithGemini(
+            prompt,
+            {
+              recordCount: records.length,
+              rollupCount: conservativeCareRollups.length,
+            },
+            modelConfig,
+          );
 
   let parsedJson: unknown;
 

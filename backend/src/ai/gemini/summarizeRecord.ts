@@ -2,7 +2,9 @@ import { CanonicalDiagnoses, PatientCase, Records } from "../../db/schema.js";
 import { db } from "../../db/index.js";
 import { asc, eq, inArray } from "drizzle-orm";
 import { getGcsFileUri } from "../../storage/googleCloudStorage.js";
-import { getGeminiClient, getGeminiExtractionConfig } from "./client.js";
+import { getGeminiClient } from "./client.js";
+import { resolveExtractionModelConfig } from "../passModelConfig.js";
+import { getAiModelSettings } from "../../queries/aiModelSettingsQueries.js";
 import type {
   DocumentType,
   ExtractionModelPreset,
@@ -69,10 +71,16 @@ export const summarizeRecord = async <T extends DocumentType>(
   const storedSchema = createStoredSchema(config.schema, record.documentType);
 
   const respJsonSchema = toGeminiResponseSchema(config.schema);
-  const { model, thinkingConfig } = getGeminiExtractionConfig({
-    preset: options.preset,
-    tier: options.tier,
-  });
+  const aiModelSettings = options.preset
+    ? null
+    : await getAiModelSettings().catch(() => null);
+  const { model, thinkingConfig } = resolveExtractionModelConfig(
+    {
+      preset: options.preset,
+      tier: options.tier,
+    },
+    aiModelSettings,
+  );
 
   const response = await client.models.generateContent({
     model,

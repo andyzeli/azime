@@ -8,7 +8,7 @@ import {
 } from "../storage/googleCloudStorage.js";
 import { summarizeRecord } from "../ai/gemini/summarizeRecord.js";
 import {
-  defaultExtractionModelPreset,
+  defaultExtractionTier,
   summarizeRecordRequestSchema,
   type CaseRecordDto,
   type DocumentType,
@@ -78,14 +78,12 @@ export const recordsController = {
         return reply.code(404).send({ error: "Record not found" });
       }
 
-      const preset =
-        parsedBody.data.preset ??
-        (parsedBody.data.tier
-          ? undefined
-          : defaultExtractionModelPreset({
-              documentType: record.documentType as DocumentType,
-              provider: record.provider,
-            }));
+      const tier =
+        parsedBody.data.tier ??
+        defaultExtractionTier({
+          documentType: record.documentType as DocumentType,
+          provider: record.provider,
+        });
 
       await db
         .update(Records)
@@ -100,8 +98,8 @@ export const recordsController = {
           documentType: record.documentType as DocumentType,
         },
         {
-          preset,
-          tier: parsedBody.data.tier,
+          preset: parsedBody.data.preset,
+          tier,
           providerDiscipline: record.provider?.discipline ?? null,
         },
       );

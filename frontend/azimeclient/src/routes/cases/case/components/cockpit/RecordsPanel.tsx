@@ -7,7 +7,9 @@ import {
 import { useState } from "react";
 import {
   defaultExtractionModelPreset,
+  defaultExtractionTier,
   extractionModelOptions,
+  getExtractionModelOption,
   type ExtractionModelPreset,
 } from "@azime/contracts";
 import {
@@ -16,6 +18,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
+  aiModelSettingsQueryOptions,
   deleteRecord,
   fetchRecordDownloadUrl,
   recordsQueryOptions,
@@ -98,10 +101,11 @@ const getSummaryStatusClassName = (status: string | null | undefined) => {
 export default function RecordsPanel({ caseId }: { caseId: string }) {
   const [openingRecordId, setOpeningRecordId] = useState<number | null>(null);
   const [presetOverrides, setPresetOverrides] = useState<
-    Record<number, ExtractionModelPreset>
+    Record<number, ExtractionModelPreset | "">
   >({});
   const queryClient = useQueryClient();
   const recordsQuery = useQuery(recordsQueryOptions(caseId));
+  const aiModelSettingsQuery = useQuery(aiModelSettingsQueryOptions);
 
   // Failures also refresh: the server marks the record failed.
   const summarizeMutation = useMutation({
@@ -194,8 +198,21 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
       ) : (
         <div className="space-y-3">
           {records.map((record) => {
-            const preset =
-              presetOverrides[record.id] ?? defaultExtractionModelPreset(record);
+            const tier = defaultExtractionTier(record);
+            const settingsPreset =
+              tier === "fast"
+                ? (aiModelSettingsQuery.data?.settings.extractionFast ?? null)
+                : (aiModelSettingsQuery.data?.settings.extractionStandard ??
+                  null);
+            const defaultLabel = settingsPreset
+              ? getExtractionModelOption(settingsPreset).label
+              : (tier === "fast"
+                  ? aiModelSettingsQuery.data?.envDefaults.extractionFast
+                  : aiModelSettingsQuery.data?.envDefaults
+                      .extractionStandard) ??
+                getExtractionModelOption(defaultExtractionModelPreset(record))
+                  .label;
+            const override = presetOverrides[record.id] ?? "";
             const isSummarizing = summarizing.includes(record.id);
             return (
               <Collapsible key={record.id}>
@@ -223,17 +240,18 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
                             <select
                               aria-label="Extraction model"
                               title="Gemini model and thinking level for extraction"
-                              value={preset}
+                              value={override}
                               disabled={isSummarizing}
                               onChange={(event) =>
                                 setPresetOverrides((current) => ({
                                   ...current,
                                   [record.id]: event.target
-                                    .value as ExtractionModelPreset,
+                                    .value as ExtractionModelPreset | "",
                                 }))
                               }
                               className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700 disabled:opacity-50"
                             >
+                              <option value="">Default ({defaultLabel})</option>
                               {extractionModelOptions.map((option) => (
                                 <option key={option.id} value={option.id}>
                                   {option.label}
@@ -245,7 +263,7 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
                               onClick={() =>
                                 summarizeMutation.mutate({
                                   recordId: record.id,
-                                  preset,
+                                  preset: override || undefined,
                                 })
                               }
                               disabled={isSummarizing}
