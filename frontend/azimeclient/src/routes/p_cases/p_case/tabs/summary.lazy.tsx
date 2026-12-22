@@ -31,6 +31,10 @@ import {
 } from "../recordPresentation";
 import { aiMutationKey } from "../aiRuns";
 
+const apiErrorMessage = (error: unknown) =>
+  (error as { data?: { error?: string } } | null)?.data?.error ??
+  "Failed to generate the case summary. Please try again.";
+
 // Document types that record a visit's status, so each should get a timeline line.
 const visitTypes = [
   "encounter",
@@ -198,7 +202,7 @@ function SummaryTab() {
 
         {summaryMutation.isError ? (
           <p className="text-sm text-red-600">
-            Failed to generate the case summary. Please try again.
+            {apiErrorMessage(summaryMutation.error)}
           </p>
         ) : null}
 

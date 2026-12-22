@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { testRecordFixtures } from "../dist/records/testRecordFixtures.js";
 import {
+  ProviderSummaryBatchError,
   computeProviderSummarySourceHash,
   groupDocumentExtractionArtifactsByProvider,
   makeProviderSummaries,
 } from "../dist/ai/makeProviderSummaries.js";
+import {
+  extractUpstreamStatus,
+  formatAggregateSummaryError,
+} from "../dist/controllers/caseAggregateSummaryController.js";
 
 const encounterFixture = testRecordFixtures.find(
   (fixture) => fixture.documentType === "encounter",
@@ -89,30 +94,40 @@ test("makeProviderSummaries checkpoints completed providers on partial batch fai
 
   const checkpoints = [];
   const firstRunCalled = [];
+  let caughtError = null;
 
-  await assert.rejects(
-    () =>
-      makeProviderSummaries(artifacts, {
-        concurrency: 2,
-        onProgress: async (partial) => {
-          checkpoints.push(partial);
-        },
-        summarizeProvider: async (group) => {
-          firstRunCalled.push(group.providerId);
-          if (group.providerId === orthoProvider.id) {
-            throw new Error("429 Too Many Requests");
-          }
-          return {
-            providerId: group.providerId,
-            providerName: group.providerName,
-            dateRange: "2025-01-01",
-            providerSummary: `Summary for ${group.providerName}`,
-            keyRecordIds: [],
-          };
-        },
-      }),
-    /429 Too Many Requests/,
-  );
+  try {
+    await makeProviderSummaries(artifacts, {
+      concurrency: 2,
+      onProgress: async (partial) => {
+        checkpoints.push(partial);
+      },
+      summarizeProvider: async (group) => {
+        firstRunCalled.push(group.providerId);
+        if (group.providerId === orthoProvider.id) {
+          throw Object.assign(new Error("429 Too Many Requests"), {
+            status: 429,
+          });
+        }
+        return {
+          providerId: group.providerId,
+          providerName: group.providerName,
+          dateRange: "2025-01-01",
+          providerSummary: `Summary for ${group.providerName}`,
+          keyRecordIds: [],
+        };
+      },
+    });
+  } catch (error) {
+    caughtError = error;
+  }
+
+  assert.ok(caughtError instanceof ProviderSummaryBatchError);
+  assert.equal(caughtError.providerId, orthoProvider.id);
+  assert.equal(caughtError.providerName, "Dr. Ortho");
+  assert.equal(caughtError.recordCount, 1);
+  assert.equal(caughtError.completedCount, 1);
+  assert.equal(caughtError.totalCount, 3);
 
   // Batch 1 ran Apex Chiropractic + Dr. Ortho concurrently; Apex succeeded and
   // was checkpointed before Dr. Ortho's 429 propagated.
@@ -224,4 +239,53 @@ test("makeProviderSummaries skips all LLM calls when every provider matches cach
       ?.providerSummary,
     "v2 Dr. Ortho",
   );
+});
+
+test("formatAggregateSummaryError reports exact stage, provider, saved count, and 429 status", () => {
+  assert.equal(
+    extractUpstreamStatus({ status: 429, message: "Too Many Requests" }),
+    429,
+  );
+  assert.equal(
+    extractUpstreamStatus(new Error("RESOURCE_EXHAUSTED from Gemini")),
+    429,
+  );
+  assert.equal(extractUpstreamStatus(new Error("Generic error")), null);
+
+  const pass2BError = new ProviderSummaryBatchError({
+    providerId: chiroProvider.id,
+    providerName: "Apex Chiropractic",
+    recordCount: 104,
+    completedCount: 3,
+    cachedCount: 2,
+    totalCount: 5,
+    cause: Object.assign(new Error("RESOURCE_EXHAUSTED"), { status: 429 }),
+  });
+  const formatted2B = formatAggregateSummaryError(pass2BError, {
+    stage: "provider_summaries",
+    completedProviders: 0,
+    totalProviders: 0,
+  });
+  assert.equal(formatted2B.statusCode, 429);
+  assert.match(
+    formatted2B.error,
+    /Rate limited \(429\) during provider summary for Apex Chiropractic \(104 records\) — 3\/5 providers saved/,
+  );
+  assert.equal(formatted2B.details.stage, "provider_summaries");
+  assert.equal(formatted2B.details.completedProviders, 3);
+
+  const formatted2A = formatAggregateSummaryError(
+    Object.assign(new Error("429 Too Many Requests"), { status: 429 }),
+    {
+      stage: "case_summary",
+      completedProviders: 5,
+      totalProviders: 5,
+    },
+  );
+  assert.equal(formatted2A.statusCode, 429);
+  assert.match(
+    formatted2A.error,
+    /Rate limited \(429\) during case summary synthesis \(Pass 2A\) — all 5\/5 provider summaries saved/,
+  );
+  assert.equal(formatted2A.details.stage, "case_summary");
 });

@@ -15,6 +15,42 @@ import {
 const PROVIDER_SUMMARY_CACHE_VERSION = "provider-summary-v2";
 const DEFAULT_PROVIDER_SUMMARY_CONCURRENCY = 2;
 
+export class ProviderSummaryBatchError extends Error {
+  readonly providerId: string;
+  readonly providerName: string;
+  readonly recordCount: number;
+  readonly completedCount: number;
+  readonly cachedCount: number;
+  readonly totalCount: number;
+  readonly cause: unknown;
+
+  constructor(params: {
+    providerId: string;
+    providerName: string;
+    recordCount: number;
+    completedCount: number;
+    cachedCount: number;
+    totalCount: number;
+    cause: unknown;
+  }) {
+    const causeMessage =
+      params.cause instanceof Error
+        ? params.cause.message
+        : String(params.cause);
+    super(
+      `Provider summary failed for ${params.providerName} (${params.recordCount} records): ${causeMessage}`,
+    );
+    this.name = "ProviderSummaryBatchError";
+    this.providerId = params.providerId;
+    this.providerName = params.providerName;
+    this.recordCount = params.recordCount;
+    this.completedCount = params.completedCount;
+    this.cachedCount = params.cachedCount;
+    this.totalCount = params.totalCount;
+    this.cause = params.cause;
+  }
+}
+
 const getConcurrency = () => {
   const concurrency = Number(
     process.env.PROVIDER_SUMMARY_CONCURRENCY ??
@@ -134,6 +170,7 @@ export type MakeProviderSummariesOptions = {
   onProgress?: (partial: StoredProviderSummaries) => Promise<void> | void;
   summarizeProvider?: (input: ProviderSummaryInput) => Promise<ProviderSummary>;
   concurrency?: number;
+  log?: (message: string) => void;
 };
 
 export const makeProviderSummaries = async (
@@ -146,6 +183,7 @@ export const makeProviderSummaries = async (
     throw new Error("PROVIDER_SUMMARY_CONCURRENCY must be a positive integer");
   }
   const summarizeProvider = options.summarizeProvider ?? makeProviderSummary;
+  const log = options.log;
 
   const sourceHashByProviderId = new Map<string, string>();
   const completedByProviderId = new Map<string, ProviderSummary>();
@@ -167,6 +205,11 @@ export const makeProviderSummaries = async (
     }
   }
 
+  const cachedCount = completedByProviderId.size;
+  log?.(
+    `Pass 2B starting: ${providerGroups.length} providers (${cachedCount} cached, ${pendingGroups.length} to generate, concurrency=${concurrency})`,
+  );
+
   const buildSnapshot = (): StoredProviderSummaries =>
     storedProviderSummariesSchema.parse({
       schemaVersion: "v1",
@@ -179,7 +222,13 @@ export const makeProviderSummaries = async (
     const batch = pendingGroups.slice(index, index + concurrency);
     const settled = await Promise.allSettled(
       batch.map(async (group) => {
+        log?.(
+          `Pass 2B generating provider "${group.providerName}" (${group.records.length} records)`,
+        );
         const summary = await summarizeProvider(group);
+        log?.(
+          `Pass 2B completed provider "${group.providerName}" (${group.records.length} records)`,
+        );
         return storedProviderSummaryItemSchema.parse({
           ...summary,
           providerId: group.providerId,
@@ -190,15 +239,26 @@ export const makeProviderSummaries = async (
     );
 
     let batchCompletedCount = 0;
-    let firstError: unknown = null;
+    let firstFailure: { group: ProviderSummaryInput; reason: unknown } | null =
+      null;
 
     for (let i = 0; i < settled.length; i += 1) {
       const outcome = settled[i]!;
+      const group = batch[i]!;
       if (outcome.status === "fulfilled") {
-        completedByProviderId.set(batch[i]!.providerId, outcome.value);
+        completedByProviderId.set(group.providerId, outcome.value);
         batchCompletedCount += 1;
-      } else if (firstError === null) {
-        firstError = outcome.reason;
+      } else {
+        const message =
+          outcome.reason instanceof Error
+            ? outcome.reason.message
+            : String(outcome.reason);
+        log?.(
+          `Pass 2B failed provider "${group.providerName}" (${group.records.length} records): ${message}`,
+        );
+        if (firstFailure === null) {
+          firstFailure = { group, reason: outcome.reason };
+        }
       }
     }
 
@@ -206,8 +266,16 @@ export const makeProviderSummaries = async (
       await options.onProgress(buildSnapshot());
     }
 
-    if (firstError !== null) {
-      throw firstError;
+    if (firstFailure !== null) {
+      throw new ProviderSummaryBatchError({
+        providerId: firstFailure.group.providerId,
+        providerName: firstFailure.group.providerName,
+        recordCount: firstFailure.group.records.length,
+        completedCount: completedByProviderId.size,
+        cachedCount,
+        totalCount: providerGroups.length,
+        cause: firstFailure.reason,
+      });
     }
   }
 

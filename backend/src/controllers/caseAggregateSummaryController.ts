@@ -3,7 +3,10 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { db } from "../db/index.js";
 import { CaseProviderSummaries, CaseRecordsSummary } from "../db/schema.js";
 import { makeCaseSummary } from "../ai/makeCaseSummary.js";
-import { makeProviderSummaries } from "../ai/makeProviderSummaries.js";
+import {
+  ProviderSummaryBatchError,
+  makeProviderSummaries,
+} from "../ai/makeProviderSummaries.js";
 import { getStoredCaseSummary } from "../queries/caseSummaryQueries.js";
 import { getCaseSummaryCard } from "../queries/caseSummaryCardQueries.js";
 import {
@@ -15,6 +18,116 @@ import {
   getCaseBaseData,
   getDocumentExtractionArtifacts,
 } from "../queries/caseArtifactQueries.js";
+
+export type SummaryStage = "provider_summaries" | "case_summary" | "saving";
+
+export const extractUpstreamStatus = (error: unknown): number | null => {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const candidate = current as {
+      status?: unknown;
+      statusCode?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (
+      typeof candidate.status === "number" &&
+      Number.isInteger(candidate.status) &&
+      candidate.status >= 400
+    ) {
+      return candidate.status;
+    }
+    if (
+      typeof candidate.statusCode === "number" &&
+      Number.isInteger(candidate.statusCode) &&
+      candidate.statusCode >= 400
+    ) {
+      return candidate.statusCode;
+    }
+    if (
+      typeof candidate.message === "string" &&
+      (/\b429\b/.test(candidate.message) ||
+        /RESOURCE_EXHAUSTED/i.test(candidate.message))
+    ) {
+      return 429;
+    }
+    current = candidate.cause;
+  }
+
+  return null;
+};
+
+export const formatAggregateSummaryError = (
+  error: unknown,
+  context: {
+    stage: SummaryStage;
+    completedProviders: number;
+    totalProviders: number;
+  },
+) => {
+  const upstreamStatus = extractUpstreamStatus(error);
+  const prefix =
+    upstreamStatus === 429
+      ? "Rate limited (429)"
+      : upstreamStatus !== null
+        ? `Upstream error (${upstreamStatus})`
+        : "Failed";
+  const statusCode = upstreamStatus === 429 ? 429 : 500;
+
+  if (error instanceof ProviderSummaryBatchError) {
+    const recordLabel = `${error.recordCount} ${error.recordCount === 1 ? "record" : "records"}`;
+    const savedNote =
+      error.completedCount > 0
+        ? ` — ${error.completedCount}/${error.totalCount} providers saved. Retry will reuse saved providers.`
+        : ` — 0/${error.totalCount} providers saved.`;
+    return {
+      statusCode,
+      error: `${prefix} during provider summary for ${error.providerName} (${recordLabel})${savedNote}`,
+      details: {
+        stage: "provider_summaries" as const,
+        providerId: error.providerId,
+        providerName: error.providerName,
+        recordCount: error.recordCount,
+        completedProviders: error.completedCount,
+        cachedProviders: error.cachedCount,
+        totalProviders: error.totalCount,
+        upstreamStatus,
+      },
+    };
+  }
+
+  if (context.stage === "case_summary") {
+    const savedNote =
+      context.totalProviders > 0
+        ? ` — all ${context.completedProviders}/${context.totalProviders} provider summaries saved. Retry will skip provider summaries.`
+        : ".";
+    return {
+      statusCode,
+      error: `${prefix} during case summary synthesis (Pass 2A)${savedNote}`,
+      details: {
+        stage: "case_summary" as const,
+        completedProviders: context.completedProviders,
+        totalProviders: context.totalProviders,
+        upstreamStatus,
+      },
+    };
+  }
+
+  return {
+    statusCode,
+    error: `${prefix} while saving the case summary — ${context.completedProviders}/${context.totalProviders} provider summaries saved.`,
+    details: {
+      stage: context.stage,
+      completedProviders: context.completedProviders,
+      totalProviders: context.totalProviders,
+      upstreamStatus,
+    },
+  };
+};
+
 const parseCaseId = (value: string) => {
   const caseId = Number(value);
   return Number.isInteger(caseId) && caseId > 0 ? caseId : null;
@@ -47,6 +160,12 @@ export const caseAggregateSummaryController = {
       return reply.code(400).send({ error: "Invalid case id" });
     }
 
+    const log = (message: string) =>
+      console.log(`[case-summary caseId=${caseId}] ${message}`);
+    let stage: SummaryStage = "provider_summaries";
+    let completedProviders = 0;
+    let totalProviders = 0;
+
     try {
       if (!(await caseExists(caseId))) {
         return reply.code(404).send({ error: "Case not found" });
@@ -74,16 +193,25 @@ export const caseAggregateSummaryController = {
           existingSummaries: existingProviderSummaries,
           onProgress: (partial) =>
             upsertStoredProviderSummaries(caseId, partial),
+          log,
         },
       );
       await upsertStoredProviderSummaries(caseId, providerSummaries);
+      completedProviders = providerSummaries.providerSummaries.length;
+      totalProviders = providerSummaries.providerSummaries.length;
 
+      stage = "case_summary";
+      log(
+        `Pass 2A starting case synthesis (${extractionArtifacts.length} records, ${totalProviders} provider summaries)`,
+      );
       const aggregateSummary = await makeCaseSummary(
         extractionArtifacts,
         case_base,
         providerSummaries.providerSummaries,
       );
+      log("Pass 2A completed case synthesis");
 
+      stage = "saving";
       const storage = await db.transaction(async (transaction) => {
         const storedSummaries = await transaction
           .insert(CaseRecordsSummary)
@@ -123,10 +251,16 @@ export const caseAggregateSummaryController = {
         storage,
       });
     } catch (error) {
-      console.error(error);
-      return reply
-        .code(500)
-        .send({ error: "Failed to generate aggregate summary" });
+      const formatted = formatAggregateSummaryError(error, {
+        stage,
+        completedProviders,
+        totalProviders,
+      });
+      console.error(`[case-summary caseId=${caseId}] ${formatted.error}`, error);
+      return reply.code(formatted.statusCode).send({
+        error: formatted.error,
+        details: formatted.details,
+      });
     }
   },
   getByCaseIdHandler: async (
