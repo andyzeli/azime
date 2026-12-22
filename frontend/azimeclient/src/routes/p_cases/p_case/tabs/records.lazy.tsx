@@ -3,7 +3,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { recordsQueryOptions } from "../../../cases/queries";
 import TimelineColumn from "../components/Timeline";
 import { RecordDetail } from "../components/RecordDetail";
-import { toTimeline } from "../recordPresentation";
+import {
+  HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD,
+  toTimeline,
+} from "../recordPresentation";
 
 function Tab() {
   const { caseId } = Route.useParams();
@@ -11,7 +14,14 @@ function Tab() {
   const { record } = Route.useSearch();
   const { data: records } = useSuspenseQuery(recordsQueryOptions(caseId));
   const timeline = toTimeline(records);
-  const selectedId = record ?? timeline[0]?.id;
+  const conservativeCount = timeline.filter((e) => e.isConservativeCare).length;
+  const defaultHideConservative =
+    conservativeCount > HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD &&
+    conservativeCount < timeline.length;
+  const defaultEvent = defaultHideConservative
+    ? (timeline.find((e) => !e.isConservativeCare) ?? timeline[0])
+    : timeline[0];
+  const selectedId = record ?? defaultEvent?.id;
 
   return (
     <>

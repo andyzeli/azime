@@ -9,6 +9,7 @@ import { Check, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import {
   getProviderDisciplineLabel,
+  isNonPhysicianDiscipline,
   type CaseSummaryResponse,
   type ProviderSummary,
 } from "@azime/contracts";
@@ -24,7 +25,10 @@ import {
 import TimelineColumn from "../components/Timeline";
 import { RecordDrawer } from "../components/RecordDetail";
 import { Badge, Btn, Cite, Segmented } from "../components/shared";
-import { toTimeline } from "../recordPresentation";
+import {
+  HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD,
+  toTimeline,
+} from "../recordPresentation";
 import { aiMutationKey } from "../aiRuns";
 
 // Document types that record a visit's status, so each should get a timeline line.
@@ -63,12 +67,32 @@ function SummaryTab() {
     (item) => item.summaryStatus === "completed"
   ).length;
   // The summary reads only extracted records, and the model can skip a visit
-  // without any error, so list both here.
+  // without any error, so list both here. High-volume conservative-care
+  // providers (>8 records) are intentionally rolled up in Pass 2A, so separate
+  // their omitted routine visits from genuinely skipped visits.
   const notExtractedCount = records.length - completedExtractionCount;
   const timelineIds = new Set(
     summary?.statusTimeline.map((entry) => Number(entry.recordId))
   );
-  const notInTimeline = summary
+  const conservativeCountByProviderId = new Map<string, number>();
+  for (const item of records) {
+    if (
+      item.summaryStatus === "completed" &&
+      item.provider?.id &&
+      isNonPhysicianDiscipline(item.provider.discipline)
+    ) {
+      conservativeCountByProviderId.set(
+        item.provider.id,
+        (conservativeCountByProviderId.get(item.provider.id) ?? 0) + 1
+      );
+    }
+  }
+  const rolledUpConservativeProviderIds = new Set(
+    [...conservativeCountByProviderId.entries()]
+      .filter(([, count]) => count > HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD)
+      .map(([providerId]) => providerId)
+  );
+  const omittedVisits = summary
     ? records.filter(
         (item) =>
           item.summaryStatus === "completed" &&
@@ -76,6 +100,16 @@ function SummaryTab() {
           !timelineIds.has(item.id)
       )
     : [];
+  const rolledUpVisitCount = omittedVisits.filter(
+    (item) =>
+      item.provider?.id != null &&
+      rolledUpConservativeProviderIds.has(item.provider.id)
+  ).length;
+  const notInTimeline = omittedVisits.filter(
+    (item) =>
+      item.provider?.id == null ||
+      !rolledUpConservativeProviderIds.has(item.provider.id)
+  );
   const summaryMutation = useMutation({
     mutationKey: aiMutationKey(caseId, "summary"),
     mutationFn: () => summarizeCase(Number(caseId)),
@@ -341,6 +375,24 @@ function SummaryTab() {
                 Subjective · objective · functional
               </span>
             </div>
+            {summary && rolledUpVisitCount > 0 ? (
+              <p className="mt-2 text-[12px] text-slate-500">
+                {rolledUpVisitCount} routine chiro/PT visit
+                {rolledUpVisitCount === 1 ? "" : "s"} rolled up into{" "}
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate({
+                      search: (prev) => ({ ...prev, view: "providers" }),
+                    })
+                  }
+                  className="font-medium text-blue-600 hover:underline"
+                >
+                  provider summaries
+                </button>
+                .
+              </p>
+            ) : null}
             {summary && (notInTimeline.length > 0 || notExtractedCount > 0) ? (
               <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">
                 {notExtractedCount > 0 ? (

@@ -1,10 +1,26 @@
 import type { RecordWithParsedSummary } from "../../cases/queries";
 import {
   documentTypeLabels,
+  isNonPhysicianDiscipline,
   recordTitle,
   type DocumentType,
   type StoredExtraction,
 } from "@azime/contracts";
+
+// Matches backend HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD so timeline auto-hide
+// and status-timeline rollup messaging stay aligned with Pass 2A/2B.
+export const HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD = 8;
+
+export function isConservativeCareRecord(
+  record: Pick<RecordWithParsedSummary, "documentType" | "provider">
+): boolean {
+  return (
+    record.documentType === "therapy_note" ||
+    (record.provider?.discipline != null &&
+      isNonPhysicianDiscipline(record.provider.discipline))
+  );
+}
+
 export type EventKind =
   | "incident"
   | "visit"
@@ -24,6 +40,7 @@ export type TimelineEvent = {
   name: string;
   detail: string;
   provider: string;
+  isConservativeCare: boolean;
   extraction: ParsedRecord | null;
   summaryMessage: string | null;
 };
@@ -145,6 +162,7 @@ export function toTimelineEvent(
     name: title || documentTypeLabels[record.documentType],
     detail: detail || summaryMessage || "No summary text documented.",
     provider: record.provider?.name ?? "",
+    isConservativeCare: isConservativeCareRecord(record),
     extraction: record.parsedSummary ? (record as ParsedRecord) : null,
     summaryMessage,
   };

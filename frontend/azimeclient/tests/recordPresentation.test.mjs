@@ -143,3 +143,20 @@ test("titles handle missing providers and imaging metadata", () => {
   assert.equal(toTimelineEvent(record("surgery_report", null)).name, "Surgery");
   assert.equal(toTimelineEvent(record("intervention_report", null)).name, "Intervention");
 });
+
+test("flags conservative-care records for timeline hiding", () => {
+  assert.equal(toTimelineEvent(record("encounter", null, {
+    provider: { discipline: "chiropractic" },
+  })).isConservativeCare, true);
+  assert.equal(toTimelineEvent(record("encounter", null, {
+    provider: { discipline: "physical_therapy" },
+  })).isConservativeCare, true);
+  assert.equal(toTimelineEvent(record("encounter", null, {
+    provider: { discipline: "occupational_therapy" },
+  })).isConservativeCare, true);
+  assert.equal(toTimelineEvent(record("therapy_note", null)).isConservativeCare, true);
+  assert.equal(toTimelineEvent(record("encounter", null, {
+    provider: { discipline: "orthopedics" },
+  })).isConservativeCare, false);
+  assert.equal(toTimelineEvent(record("imaging_report", null)).isConservativeCare, false);
+});
