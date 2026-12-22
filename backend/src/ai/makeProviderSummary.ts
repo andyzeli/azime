@@ -9,6 +9,11 @@ import {
   type ProviderSummaryInput,
 } from "./providerSummaryPrompt.js";
 import {
+  HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD,
+  isConservativeCareDiscipline,
+  sanitizeKeyRecordIds,
+} from "./conservativeCareRollup.js";
+import {
   providerSummaryProviderSchema,
   providerSummaryResponseSchema,
   storedProviderSummaryItemSchema,
@@ -129,8 +134,17 @@ export const makeProviderSummary = async (
 
   try {
     const payload = providerSummaryResponseSchema.parse(parsedJson);
+    const isHighVolumeConservativeCare =
+      isConservativeCareDiscipline(input.providerDiscipline) &&
+      input.records.length > HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD;
+    const keyRecordIds = isHighVolumeConservativeCare
+      ? sanitizeKeyRecordIds(input.records, payload.keyRecordIds)
+      : [];
+
     return storedProviderSummaryItemSchema.parse({
       ...payload,
+      keyRecordIds,
+      providerId: input.providerId,
       providerName: input.providerName,
     });
   } catch (error) {

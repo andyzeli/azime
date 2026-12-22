@@ -13,7 +13,7 @@ INPUT DOMAIN ORIENTATION:
 - 'existingTreatmentRows' - the current treatment rows, with the record episodes already mapped to each and the current exhaustion judgment.
 - 'careStandards' - standard of care treatment taxonomy entries for the new diagnosis only.
 - 'injuries' - the claimed injuries (date, type, description), in date order. Compare each record's eventDate with these dates.
-- 'treatmentEpisodes', 'currentMedications', 'completedStudies', 'workStatusHistory', 'supportingRecords' - the same record snapshot the existing analysis used. This is what was actually tried.
+- 'treatmentEpisodes', 'currentMedications', 'completedStudies', 'workStatusHistory', 'supportingRecords' - the same record snapshot the existing analysis used. This is what was actually tried. High-volume conservative-care episodes may include 'courseSummary' (exact date range, pre/post-injury visit counts, and pre-summarized provider narrative) with 'records' narrowed to key milestone visits while 'documentCount' reflects all visits.
 
 Output:
 1. existingRowAssessments - for every existing row, citing the row's id as rowId: assess the treatment's applicability to the new diagnosis, and give the treatment's exhaustion judgment revised to cover the new diagnosis as well as the diagnoses it already applies to. When the treatment is not applicable to the new diagnosis, repeat the current exhaustion judgment unchanged.

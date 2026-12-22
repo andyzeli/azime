@@ -33,6 +33,7 @@ export const groupDocumentExtractionArtifactsByProvider = (
       existingGroup.records.push(record);
     } else {
       groups.set(record.provider.id, {
+        providerId: record.provider.id,
         providerName: record.provider.name,
         providerDiscipline: record.provider.discipline,
         records: [record],

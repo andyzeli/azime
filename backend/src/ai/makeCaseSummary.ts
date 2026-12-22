@@ -6,12 +6,14 @@ import {
   buildSynthesisUserPrompt,
   caseSummarySystemPrompt,
 } from "./clinicalSummaryPrompt.js";
+import { buildCompressedCaseSummaryInput } from "./conservativeCareRollup.js";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 import {
   caseClinicalSummarySchema,
   caseSummaryProviderSchema,
   storedCaseClinicalSummarySchema,
   type CaseSummaryProvider,
+  type ProviderSummary,
   type StoredCaseClinicalSummary,
 } from "@azime/contracts";
 import { getGeminiClient, getGeminiModelName } from "./gemini/client.js";
@@ -106,9 +108,19 @@ const generateWithOpenAI = async (
 export const makeCaseSummary = async (
   aggregateInput: DocumentExtractionArtifacts,
   caseBaseData: Partial<PatientCase>,
+  providerSummaries?: readonly ProviderSummary[],
 ): Promise<StoredCaseClinicalSummary> => {
   const provider = getCaseSummaryProvider();
-  const prompt = buildSynthesisUserPrompt(aggregateInput, caseBaseData);
+  const { records, conservativeCareRollups } = buildCompressedCaseSummaryInput(
+    aggregateInput,
+    providerSummaries,
+    caseBaseData.injuries,
+  );
+  const prompt = buildSynthesisUserPrompt(
+    records,
+    caseBaseData,
+    conservativeCareRollups,
+  );
 
   const response =
     provider === "claude"

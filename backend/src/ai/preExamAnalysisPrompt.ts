@@ -15,7 +15,7 @@ The input payload contains a snapshot of existing medical record and a treatment
 
 - 'scope' - The patient's diagnoses for this case. 
 - 'injuries' - the claimed injuries (date, type, description), in date order. Compare each record's eventDate with these dates.
-- 'treatmentEpisodes' - the direct output of the patient's treatment records (EMR output) with treatment-type-specific shape. for therapy, a set of records is rolled up into a single episode. This is what actually was 'tried'
+- 'treatmentEpisodes' - the direct output of the patient's treatment records (EMR output) with treatment-type-specific shape. for therapy, a set of records is rolled up into a single episode. This is what actually was 'tried'. For high-volume conservative care (chiropractic or therapy), an episode may include 'courseSummary' (exact date range, pre/post-injury visit counts, and pre-summarized provider narrative) with 'records' narrowed to key milestone visits while 'documentCount' reflects all visits in the episode.
 - 'careStandards' - From our standard of care treatment taxonomy, one entry per treatment, listing for each diagnosis it applies to the applicability guidance and trial benchmark - The treatment space.
 - 'currentMedications' - medication is part of taxonomy and important for analysis. It is included as its own field. 
 - 'completedStudies' - Any imaging reports found in records, chronologically sorted. 

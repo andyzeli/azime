@@ -1,6 +1,7 @@
 import type { CaseInjury } from "@azime/contracts";
 import { PatientCase } from "../db/schema.js";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
+import type { ConservativeCareRollup } from "./conservativeCareRollup.js";
 
 export const caseSummarySystemPrompt = `
 You are a JSON medical document fact organizer (deduplication, summarization, reconciliation, etc) for an independent medical examination. You read an array of individual JSON medical records 
@@ -12,6 +13,7 @@ The input payload is a chronological array of document wrapper objects.
 Each object pairs top-level envelope data ('recordId', 'documentType', 'eventDate', 'documentMetadata'(varies by document type), 'provider: {id, name, discipline}') with a structured extraction payload nested inside 'extraction'.
 The clinical schema inside 'extraction' varies dynamically by 'documentType' (such as physician encounters, imaging reports, therapy notes, procedure/operative notes, work-status reports, or other clinical records).
 Evaluate each record according to the clinical fields present inside its 'extraction' object, using the top-level envelope data for chronology and context.
+When 'Conservative care course rollups' are also provided, high-volume conservative-care providers (chiropractic, physical therapy, occupational therapy) have been pre-condensed: the rollup supplies the exact visit count, date span, pre/post-injury visit counts, and full provider summary, while 'Clinical extractions' contains only that provider's key milestone visits.
 
 Rules:
 - Use only facts present in the provided JSON package of extractions.
@@ -26,8 +28,8 @@ Records before the injury:
 
 Provider weight and volume:
 - Do not let visit count or page volume dictate emphasis in the case-wide summary. Foreground physician evaluations (primary care, orthopedics, neurology, pain management, sports medicine), diagnostic imaging/electrodiagnostics, and procedures.
-- Summarize high-frequency conservative care (chiropractic, physical therapy, occupational therapy) concisely as a care course (timeframe, visit volume/frequency, modalities, and reported response) rather than visit by visit.
-- Still include one statusTimeline entry per visit document as required by the schema; for repetitive or templated conservative-care notes, keep each line concise and note when findings repeat prior entries rather than carrying boilerplate.
+- Summarize high-frequency conservative care (chiropractic, physical therapy, occupational therapy) concisely as a care course (timeframe, visit volume/frequency, modalities, and reported response) rather than visit by visit. When a conservative-care course rollup is supplied, use its visit counts, date range, and provider summary in the case-wide summary.
+- Emit statusTimeline entries only for visit documents present in 'Clinical extractions' (never fabricate timeline entries for omitted routine visits); for repetitive or templated conservative-care notes, keep each line concise and note when findings repeat prior entries rather than carrying boilerplate.
 - High-volume conservative care (such as chiropractic or therapy) may be uploaded selectively rather than visit by visit. When a re-examination or summary note includes a comparison table citing earlier dates or prior measurements (e.g., serial ROM or outcome scores), note the provider-reported trajectory as cited in that table without treating the absent individual visit notes as missing records or creating separate timeline entries for unuploaded visits.
 `;
 
@@ -38,6 +40,7 @@ const injuryLine = (injury: CaseInjury) =>
 export const buildSynthesisUserPrompt = (
   aggregateInput: DocumentExtractionArtifacts,
   caseBaseData: Partial<PatientCase>,
+  conservativeCareRollups: ConservativeCareRollup[] = [],
 ) => {
   const injuries = caseBaseData.injuries?.length
     ? caseBaseData.injuries.map(injuryLine).join("; ")
@@ -49,11 +52,19 @@ export const buildSynthesisUserPrompt = (
      Injuries - ${injuries}. Body regions: ${regions}
   `.trim();
 
-  return [
-    baseInstruction,
+  const sections = [baseInstruction];
+  if (conservativeCareRollups.length > 0) {
+    sections.push(
+      "Conservative care course rollups (pre-summarized high-volume providers; only milestone visits appear in Clinical extractions below):",
+      JSON.stringify(conservativeCareRollups, null, 2),
+    );
+  }
+  sections.push(
     "Clinical extractions:",
     JSON.stringify(aggregateInput, null, 2),
-  ].join("\n\n");
+  );
+
+  return sections.join("\n\n");
 };
 // export type CaseArtifactProvider = {
 //   id: string;

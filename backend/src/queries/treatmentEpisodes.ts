@@ -1,9 +1,17 @@
-import type { Region } from "@azime/contracts";
-import {
-  safeParseStoredExtraction,
-  type StoredExtraction,
+import type {
+  CaseInjury,
+  DocumentType,
+  ProviderSummary,
+  Region,
+  StoredExtraction,
 } from "@azime/contracts";
-import type { DocumentType } from "@azime/contracts";
+import { safeParseStoredExtraction } from "@azime/contracts";
+import {
+  computeVisitCountsByInjury,
+  findProviderSummaryForProvider,
+  HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD,
+  selectMilestoneRecords,
+} from "../ai/conservativeCareRollup.js";
 import {
   getDocumentExtractionArtifacts,
   type CaseArtifactProvider,
@@ -28,6 +36,18 @@ export type TreatmentEpisodeRecord<T extends TreatmentDocumentType> = {
   extraction: StoredExtraction<T>;
 };
 
+export type EpisodeCourseSummary = {
+  dateRange: {
+    firstDate: string | null;
+    lastDate: string | null;
+  };
+  preInjuryVisitCount: number | null;
+  postInjuryVisitCount: number | null;
+  undatedVisitCount: number;
+  omittedRoutineRecordCount: number;
+  providerSummary: string | null;
+};
+
 type TreatmentEpisodeBase<
   TKind extends string,
   TDocumentType extends TreatmentDocumentType,
@@ -37,6 +57,7 @@ type TreatmentEpisodeBase<
   name: string;
   provider: Partial<CaseArtifactProvider> | null;
   documentCount: number;
+  courseSummary?: EpisodeCourseSummary;
   records: TreatmentEpisodeRecord<TDocumentType>[];
 };
 
@@ -58,6 +79,11 @@ export type SurgeryEpisode = TreatmentEpisodeBase<"surgery", "surgery_report">;
 
 export type TreatmentEpisode =
   TherapyEpisode | ChiropracticEpisode | InterventionEpisode | SurgeryEpisode;
+
+export type BuildTreatmentEpisodesOptions = {
+  providerSummaries?: readonly ProviderSummary[];
+  injuries?: readonly CaseInjury[];
+};
 
 const ofType = <T extends TreatmentDocumentType>(
   artifacts: DocumentExtractionArtifacts,
@@ -105,9 +131,45 @@ const toEpisodeRecord = <T extends TreatmentDocumentType>(
   extraction: artifact.extraction,
 });
 
+const compressHighVolumeEpisode = <T extends "therapy_note" | "encounter">(
+  applicable: ArtifactOfType<T>[],
+  provider: CaseArtifactProvider | null,
+  options?: BuildTreatmentEpisodesOptions,
+): {
+  records: TreatmentEpisodeRecord<T>[];
+  courseSummary?: EpisodeCourseSummary;
+} => {
+  if (applicable.length <= HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD) {
+    return { records: applicable.map(toEpisodeRecord) };
+  }
+
+  const matchedSummary = findProviderSummaryForProvider(
+    options?.providerSummaries,
+    provider,
+  );
+  const milestones = selectMilestoneRecords(
+    applicable,
+    matchedSummary?.keyRecordIds,
+  );
+  const counts = computeVisitCountsByInjury(applicable, options?.injuries);
+
+  return {
+    records: milestones.map(toEpisodeRecord),
+    courseSummary: {
+      dateRange: counts.dateRange,
+      preInjuryVisitCount: counts.preInjuryVisitCount,
+      postInjuryVisitCount: counts.postInjuryVisitCount,
+      undatedVisitCount: counts.undatedVisitCount,
+      omittedRoutineRecordCount: applicable.length - milestones.length,
+      providerSummary: matchedSummary?.providerSummary ?? null,
+    },
+  };
+};
+
 export const buildPhysicalTherapyEpisodes = (
   artifacts: DocumentExtractionArtifacts,
   region: Region,
+  options?: BuildTreatmentEpisodesOptions,
 ): TherapyEpisode[] =>
   // Filter before grouping: a provider with no notes for this region gets no episode.
   groupByProvider(
@@ -124,6 +186,11 @@ export const buildPhysicalTherapyEpisodes = (
         ),
       ),
     ];
+    const { records, courseSummary } = compressHighVolumeEpisode(
+      applicable,
+      provider,
+      options,
+    );
     return {
       id: `therapy:${provider?.id ?? "unassigned"}:${firstRecordId}`,
       kind: "therapy",
@@ -134,14 +201,16 @@ export const buildPhysicalTherapyEpisodes = (
         discipline: provider?.discipline,
       },
       documentCount: applicable.length,
+      ...(courseSummary ? { courseSummary } : {}),
       therapyComponents,
-      records: applicable.map(toEpisodeRecord),
+      records,
     };
   });
 
 export const buildChiropracticEpisodes = (
   artifacts: DocumentExtractionArtifacts,
   region: Region,
+  options?: BuildTreatmentEpisodesOptions,
 ): ChiropracticEpisode[] =>
   groupByProvider(
     ofType(artifacts, "encounter").filter(
@@ -152,6 +221,11 @@ export const buildChiropracticEpisodes = (
   ).map((applicable) => {
     const provider = applicable[0]?.provider ?? null;
     const firstRecordId = applicable[0]!.recordId;
+    const { records, courseSummary } = compressHighVolumeEpisode(
+      applicable,
+      provider,
+      options,
+    );
     return {
       id: `chiropractic:${provider?.id ?? "unassigned"}:${firstRecordId}`,
       kind: "chiropractic",
@@ -163,7 +237,8 @@ export const buildChiropracticEpisodes = (
         discipline: provider?.discipline,
       },
       documentCount: applicable.length,
-      records: applicable.map(toEpisodeRecord),
+      ...(courseSummary ? { courseSummary } : {}),
+      records,
     };
   });
 
@@ -206,15 +281,18 @@ export const buildSurgeryEpisodes = (
   }));
 
 const firstEpisodeDate = (episode: TreatmentEpisode) =>
-  episode.records[0]?.eventDate ?? "9999-12-31";
+  episode.courseSummary?.dateRange.firstDate ??
+  episode.records[0]?.eventDate ??
+  "9999-12-31";
 
 export const buildTreatmentEpisodes = (
   artifacts: DocumentExtractionArtifacts,
   region: Region,
+  options?: BuildTreatmentEpisodesOptions,
 ): TreatmentEpisode[] =>
   [
-    ...buildPhysicalTherapyEpisodes(artifacts, region),
-    ...buildChiropracticEpisodes(artifacts, region),
+    ...buildPhysicalTherapyEpisodes(artifacts, region, options),
+    ...buildChiropracticEpisodes(artifacts, region, options),
     ...buildInterventionEpisodes(artifacts, region),
     ...buildSurgeryEpisodes(artifacts),
   ].sort(
@@ -226,5 +304,10 @@ export const buildTreatmentEpisodes = (
 export const getTreatmentEpisodes = async (
   caseId: number,
   region: Region,
+  options?: BuildTreatmentEpisodesOptions,
 ): Promise<TreatmentEpisode[]> =>
-  buildTreatmentEpisodes(await getDocumentExtractionArtifacts(caseId), region);
+  buildTreatmentEpisodes(
+    await getDocumentExtractionArtifacts(caseId),
+    region,
+    options,
+  );

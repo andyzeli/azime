@@ -18,11 +18,19 @@ export const providerSummaryResponseSchema = z.object({
     .describe(
       "A concise, factual clinical summary of this provider's records, including key findings, diagnoses, treatment, response, and final documented disposition.",
     ),
+  keyRecordIds: z
+    .array(z.number().int().positive())
+    .describe(
+      "When this provider has more than 8 conservative-care records (chiropractic, physical therapy, or occupational therapy), list 3 to 6 exact recordId integers from the input representing the key clinical milestones (initial evaluation/earliest visit, periodic re-exams or comparison tables, visits with meaningful changes or new/intervening incidents, and the most recent or discharge note). Otherwise return an empty array.",
+    ),
 });
 
 export const storedProviderSummaryItemSchema =
   providerSummaryResponseSchema.extend({
+    providerId: z.string().optional(),
     providerName: z.string().min(1),
+    // Backwards-compatible default for summaries persisted before keyRecordIds existed.
+    keyRecordIds: z.array(z.number().int().positive()).default([]),
   });
 
 export const storedProviderSummariesSchema = z.object({

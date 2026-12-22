@@ -9,6 +9,7 @@ import { getCompletedStudies } from "./completedStudies.js";
 import { getDxSupport } from "./dxSupport.js";
 import { getLadderEntries } from "./ladderEntries.js";
 import { getMedicationHistory } from "./medicationHistory.js";
+import { getStoredProviderSummaries } from "./providerSummaryQueries.js";
 import { buildTreatmentEpisodes } from "./treatmentEpisodes.js";
 import { getWorkStatusHistory } from "./workStatusHistory.js";
 
@@ -33,13 +34,19 @@ export const getPreExamInputSnapshot = async (
     return null;
   }
 
-  const [currentMedications, completedStudies, workStatusHistory, diagnosesInRegion] =
-    await Promise.all([
-      getMedicationHistory(caseId),
-      getCompletedStudies(caseId),
-      getWorkStatusHistory(caseId),
-      getRegionDiagnoses(caseId, region),
-    ]);
+  const [
+    currentMedications,
+    completedStudies,
+    workStatusHistory,
+    diagnosesInRegion,
+    storedProviderSummaries,
+  ] = await Promise.all([
+    getMedicationHistory(caseId),
+    getCompletedStudies(caseId),
+    getWorkStatusHistory(caseId),
+    getRegionDiagnoses(caseId, region),
+    getStoredProviderSummaries(caseId),
+  ]);
 
   // Physicians may add any canonical diagnosis for the region, not only ones in the records.
   const allowed = new Set([
@@ -56,7 +63,10 @@ export const getPreExamInputSnapshot = async (
     scope: { region, diagnoses },
     injuries: patientCase.injuries,
     ladder,
-    treatmentEpisodes: buildTreatmentEpisodes(extractionArtifacts, region),
+    treatmentEpisodes: buildTreatmentEpisodes(extractionArtifacts, region, {
+      providerSummaries: storedProviderSummaries?.summary.providerSummaries,
+      injuries: patientCase.injuries,
+    }),
     currentMedications,
     completedStudies,
     workStatusHistory,

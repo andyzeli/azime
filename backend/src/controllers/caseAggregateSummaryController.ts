@@ -57,10 +57,15 @@ export const caseAggregateSummaryController = {
         });
       }
 
-      const [aggregateSummary, providerSummaries] = await Promise.all([
-        makeCaseSummary(extractionArtifacts, case_base),
-        makeProviderSummaries(extractionArtifacts),
-      ]);
+      // Run provider summaries first so high-volume conservative-care providers
+      // (chiro/PT/OT) are pre-condensed into course rollups + milestone visits
+      // before Pass 2A synthesizes the case-wide summary and timeline.
+      const providerSummaries = await makeProviderSummaries(extractionArtifacts);
+      const aggregateSummary = await makeCaseSummary(
+        extractionArtifacts,
+        case_base,
+        providerSummaries.providerSummaries,
+      );
 
       const storage = await db.transaction(async (transaction) => {
         const storedSummaries = await transaction
