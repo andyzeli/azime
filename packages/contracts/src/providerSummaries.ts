@@ -31,6 +31,9 @@ export const storedProviderSummaryItemSchema =
     providerName: z.string().min(1),
     // Backwards-compatible default for summaries persisted before keyRecordIds existed.
     keyRecordIds: z.array(z.number().int().positive()).default([]),
+    // SHA-256 fingerprint of this provider's input records so retries after
+    // downstream failures (e.g. 429s in Pass 2A) can reuse unchanged summaries.
+    sourceHash: z.string().min(1).optional(),
   });
 
 export const storedProviderSummariesSchema = z.object({

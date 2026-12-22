@@ -122,6 +122,12 @@ function SummaryTab() {
           queryKey: providerSummariesQueryOptions(caseId).queryKey,
         }),
       ]),
+    onError: () =>
+      // Refresh provider summaries even on error because Pass 2B checkpoints
+      // completed providers before Pass 2A runs.
+      queryClient.invalidateQueries({
+        queryKey: providerSummariesQueryOptions(caseId).queryKey,
+      }),
   });
   const status = summaryMutation.isPending
     ? "Generating…"

@@ -7,6 +7,10 @@ import { makeProviderSummaries } from "../ai/makeProviderSummaries.js";
 import { getStoredCaseSummary } from "../queries/caseSummaryQueries.js";
 import { getCaseSummaryCard } from "../queries/caseSummaryCardQueries.js";
 import {
+  getStoredProviderSummaries,
+  upsertStoredProviderSummaries,
+} from "../queries/providerSummaryQueries.js";
+import {
   caseExists,
   getCaseBaseData,
   getDocumentExtractionArtifacts,
@@ -57,10 +61,23 @@ export const caseAggregateSummaryController = {
         });
       }
 
-      // Run provider summaries first so high-volume conservative-care providers
-      // (chiro/PT/OT) are pre-condensed into course rollups + milestone visits
-      // before Pass 2A synthesizes the case-wide summary and timeline.
-      const providerSummaries = await makeProviderSummaries(extractionArtifacts);
+      // Reuse already-persisted provider summaries whose input records haven't
+      // changed, and checkpoint each completed batch before Pass 2A runs so a
+      // downstream 429 never discards Pass 2B work.
+      const existingProviderSummaries = await getStoredProviderSummaries(caseId)
+        .then((stored) => stored?.summary.providerSummaries ?? [])
+        .catch(() => []);
+
+      const providerSummaries = await makeProviderSummaries(
+        extractionArtifacts,
+        {
+          existingSummaries: existingProviderSummaries,
+          onProgress: (partial) =>
+            upsertStoredProviderSummaries(caseId, partial),
+        },
+      );
+      await upsertStoredProviderSummaries(caseId, providerSummaries);
+
       const aggregateSummary = await makeCaseSummary(
         extractionArtifacts,
         case_base,

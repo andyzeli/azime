@@ -1,14 +1,22 @@
+import { createHash } from "node:crypto";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 import { makeProviderSummary } from "./makeProviderSummary.js";
 import type { ProviderSummaryInput } from "./providerSummaryPrompt.js";
 import {
   storedProviderSummariesSchema,
+  storedProviderSummaryItemSchema,
   type ProviderSummary,
   type StoredProviderSummaries,
 } from "@azime/contracts";
 
+const PROVIDER_SUMMARY_CACHE_VERSION = "provider-summary-v1";
+const DEFAULT_PROVIDER_SUMMARY_CONCURRENCY = 2;
+
 const getConcurrency = () => {
-  const concurrency = Number(process.env.PROVIDER_SUMMARY_CONCURRENCY ?? 4);
+  const concurrency = Number(
+    process.env.PROVIDER_SUMMARY_CONCURRENCY ??
+      DEFAULT_PROVIDER_SUMMARY_CONCURRENCY,
+  );
 
   if (!Number.isInteger(concurrency) || concurrency < 1) {
     throw new Error("PROVIDER_SUMMARY_CONCURRENCY must be a positive integer");
@@ -17,8 +25,45 @@ const getConcurrency = () => {
   return concurrency;
 };
 
+const canonicalizeJson = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeJson);
+  }
+  if (value !== null && typeof value === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const entry = (value as Record<string, unknown>)[key];
+      if (entry !== undefined) {
+        sorted[key] = canonicalizeJson(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+};
+
+export const computeProviderSummarySourceHash = (
+  input: ProviderSummaryInput,
+): string => {
+  const payload = canonicalizeJson({
+    version: PROVIDER_SUMMARY_CACHE_VERSION,
+    providerId: input.providerId,
+    providerName: input.providerName,
+    providerDiscipline: input.providerDiscipline,
+    records: input.records.map((record) => ({
+      recordId: record.recordId,
+      documentType: record.documentType,
+      eventDate: record.eventDate,
+      documentMetadata: record.documentMetadata,
+      extraction: record.extraction,
+    })),
+  });
+
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+};
+
 export const groupDocumentExtractionArtifactsByProvider = (
-  input: DocumentExtractionArtifacts
+  input: DocumentExtractionArtifacts,
 ): ProviderSummaryInput[] => {
   const groups = new Map<string, ProviderSummaryInput>();
 
@@ -42,26 +87,125 @@ export const groupDocumentExtractionArtifactsByProvider = (
   }
 
   return [...groups.values()].sort((left, right) =>
-    left.providerName.localeCompare(right.providerName)
+    left.providerName.localeCompare(right.providerName),
   );
 };
 
-export const makeProviderSummaries = async (
-  input: DocumentExtractionArtifacts
-): Promise<StoredProviderSummaries> => {
-  const providerGroups = groupDocumentExtractionArtifactsByProvider(input);
-  const concurrency = getConcurrency();
-  const providerSummaries: ProviderSummary[] = [];
-
-  for (let index = 0; index < providerGroups.length; index += concurrency) {
-    const batch = providerGroups.slice(index, index + concurrency);
-    providerSummaries.push(
-      ...(await Promise.all(batch.map(makeProviderSummary)))
-    );
+export const findReusableProviderSummary = (
+  existingSummaries: readonly ProviderSummary[] | undefined,
+  group: ProviderSummaryInput,
+  sourceHash: string,
+): ProviderSummary | null => {
+  if (!existingSummaries?.length) {
+    return null;
   }
 
-  return storedProviderSummariesSchema.parse({
-    schemaVersion: "v1",
-    providerSummaries,
+  const matched =
+    existingSummaries.find(
+      (summary) =>
+        summary.providerId === group.providerId &&
+        summary.sourceHash === sourceHash,
+    ) ??
+    existingSummaries.find(
+      (summary) =>
+        !summary.providerId &&
+        summary.providerName === group.providerName &&
+        summary.sourceHash === sourceHash,
+    );
+
+  if (!matched) {
+    return null;
+  }
+
+  return storedProviderSummaryItemSchema.parse({
+    ...matched,
+    providerId: group.providerId,
+    providerName: group.providerName,
+    sourceHash,
   });
+};
+
+export type MakeProviderSummariesOptions = {
+  existingSummaries?: readonly ProviderSummary[];
+  onProgress?: (partial: StoredProviderSummaries) => Promise<void> | void;
+  summarizeProvider?: (input: ProviderSummaryInput) => Promise<ProviderSummary>;
+  concurrency?: number;
+};
+
+export const makeProviderSummaries = async (
+  input: DocumentExtractionArtifacts,
+  options: MakeProviderSummariesOptions = {},
+): Promise<StoredProviderSummaries> => {
+  const providerGroups = groupDocumentExtractionArtifactsByProvider(input);
+  const concurrency = options.concurrency ?? getConcurrency();
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error("PROVIDER_SUMMARY_CONCURRENCY must be a positive integer");
+  }
+  const summarizeProvider = options.summarizeProvider ?? makeProviderSummary;
+
+  const sourceHashByProviderId = new Map<string, string>();
+  const completedByProviderId = new Map<string, ProviderSummary>();
+  const pendingGroups: ProviderSummaryInput[] = [];
+
+  for (const group of providerGroups) {
+    const sourceHash = computeProviderSummarySourceHash(group);
+    sourceHashByProviderId.set(group.providerId, sourceHash);
+
+    const cached = findReusableProviderSummary(
+      options.existingSummaries,
+      group,
+      sourceHash,
+    );
+    if (cached) {
+      completedByProviderId.set(group.providerId, cached);
+    } else {
+      pendingGroups.push(group);
+    }
+  }
+
+  const buildSnapshot = (): StoredProviderSummaries =>
+    storedProviderSummariesSchema.parse({
+      schemaVersion: "v1",
+      providerSummaries: providerGroups
+        .map((group) => completedByProviderId.get(group.providerId))
+        .filter((summary): summary is ProviderSummary => summary !== undefined),
+    });
+
+  for (let index = 0; index < pendingGroups.length; index += concurrency) {
+    const batch = pendingGroups.slice(index, index + concurrency);
+    const settled = await Promise.allSettled(
+      batch.map(async (group) => {
+        const summary = await summarizeProvider(group);
+        return storedProviderSummaryItemSchema.parse({
+          ...summary,
+          providerId: group.providerId,
+          providerName: group.providerName,
+          sourceHash: sourceHashByProviderId.get(group.providerId),
+        });
+      }),
+    );
+
+    let batchCompletedCount = 0;
+    let firstError: unknown = null;
+
+    for (let i = 0; i < settled.length; i += 1) {
+      const outcome = settled[i]!;
+      if (outcome.status === "fulfilled") {
+        completedByProviderId.set(batch[i]!.providerId, outcome.value);
+        batchCompletedCount += 1;
+      } else if (firstError === null) {
+        firstError = outcome.reason;
+      }
+    }
+
+    if (batchCompletedCount > 0 && options.onProgress) {
+      await options.onProgress(buildSnapshot());
+    }
+
+    if (firstError !== null) {
+      throw firstError;
+    }
+  }
+
+  return buildSnapshot();
 };
