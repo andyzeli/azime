@@ -60,6 +60,20 @@ export const extractUpstreamStatus = (error: unknown): number | null => {
   return null;
 };
 
+const extractReasonSnippet = (error: unknown): string | null => {
+  const raw =
+    error instanceof ProviderSummaryBatchError
+      ? error.cause instanceof Error
+        ? error.cause.message
+        : String(error.cause ?? "")
+      : error instanceof Error
+        ? error.message
+        : "";
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  return cleaned.length > 160 ? `${cleaned.slice(0, 157)}...` : cleaned;
+};
+
 export const formatAggregateSummaryError = (
   error: unknown,
   context: {
@@ -76,6 +90,8 @@ export const formatAggregateSummaryError = (
         ? `Upstream error (${upstreamStatus})`
         : "Failed";
   const statusCode = upstreamStatus === 429 ? 429 : 500;
+  const reason = upstreamStatus === null ? extractReasonSnippet(error) : null;
+  const reasonSuffix = reason ? `: ${reason}` : "";
 
   if (error instanceof ProviderSummaryBatchError) {
     const recordLabel = `${error.recordCount} ${error.recordCount === 1 ? "record" : "records"}`;
@@ -85,7 +101,7 @@ export const formatAggregateSummaryError = (
         : ` — 0/${error.totalCount} providers saved.`;
     return {
       statusCode,
-      error: `${prefix} during provider summary for ${error.providerName} (${recordLabel})${savedNote}`,
+      error: `${prefix} during provider summary for ${error.providerName} (${recordLabel})${reasonSuffix}${savedNote}`,
       details: {
         stage: "provider_summaries" as const,
         providerId: error.providerId,
@@ -106,7 +122,7 @@ export const formatAggregateSummaryError = (
         : ".";
     return {
       statusCode,
-      error: `${prefix} during case summary synthesis (Pass 2A)${savedNote}`,
+      error: `${prefix} during case summary synthesis (Pass 2A)${reasonSuffix}${savedNote}`,
       details: {
         stage: "case_summary" as const,
         completedProviders: context.completedProviders,
@@ -118,7 +134,7 @@ export const formatAggregateSummaryError = (
 
   return {
     statusCode,
-    error: `${prefix} while saving the case summary — ${context.completedProviders}/${context.totalProviders} provider summaries saved.`,
+    error: `${prefix} while saving the case summary${reasonSuffix} — ${context.completedProviders}/${context.totalProviders} provider summaries saved.`,
     details: {
       stage: context.stage,
       completedProviders: context.completedProviders,

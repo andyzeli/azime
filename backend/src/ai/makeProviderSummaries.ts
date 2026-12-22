@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
-import { makeProviderSummary } from "./makeProviderSummary.js";
+import {
+  isDegenerateSummaryText,
+  makeProviderSummary,
+} from "./makeProviderSummary.js";
 import {
   providerSummarySystemPrompt,
   type ProviderSummaryInput,
@@ -153,7 +156,7 @@ export const findReusableProviderSummary = (
         summary.sourceHash === sourceHash,
     );
 
-  if (!matched) {
+  if (!matched || isDegenerateSummaryText(matched.providerSummary)) {
     return null;
   }
 

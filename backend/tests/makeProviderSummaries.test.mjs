@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { testRecordFixtures } from "../dist/records/testRecordFixtures.js";
+import { isDegenerateSummaryText } from "../dist/ai/makeProviderSummary.js";
 import {
   ProviderSummaryBatchError,
   computeProviderSummarySourceHash,
@@ -113,7 +114,7 @@ test("makeProviderSummaries checkpoints completed providers on partial batch fai
           providerId: group.providerId,
           providerName: group.providerName,
           dateRange: "2025-01-01",
-          providerSummary: `Summary for ${group.providerName}`,
+          providerSummary: `Clinical summary for ${group.providerName} documenting lumbar strain care.`,
           keyRecordIds: [],
         };
       },
@@ -155,7 +156,7 @@ test("makeProviderSummaries checkpoints completed providers on partial batch fai
         providerId: group.providerId,
         providerName: group.providerName,
         dateRange: "2025-01-05",
-        providerSummary: `Fresh summary for ${group.providerName}`,
+        providerSummary: `Fresh clinical summary for ${group.providerName} documenting evaluation findings.`,
         keyRecordIds: [],
       };
     },
@@ -169,7 +170,7 @@ test("makeProviderSummaries checkpoints completed providers on partial batch fai
   );
   assert.equal(
     finalResult.providerSummaries[0].providerSummary,
-    "Summary for Apex Chiropractic",
+    "Clinical summary for Apex Chiropractic documenting lumbar strain care.",
   );
 });
 
@@ -184,7 +185,7 @@ test("makeProviderSummaries skips all LLM calls when every provider matches cach
       providerId: group.providerId,
       providerName: group.providerName,
       dateRange: "2025-01-01",
-      providerSummary: `v1 ${group.providerName}`,
+      providerSummary: `Initial clinical summary for ${group.providerName} covering evaluation and plan.`,
       keyRecordIds: [],
     }),
   });
@@ -199,7 +200,7 @@ test("makeProviderSummaries skips all LLM calls when every provider matches cach
         providerId: group.providerId,
         providerName: group.providerName,
         dateRange: "2025-01-01",
-        providerSummary: `v2 ${group.providerName}`,
+        providerSummary: `Updated clinical summary for ${group.providerName} covering evaluation and plan.`,
         keyRecordIds: [],
       };
     },
@@ -222,7 +223,7 @@ test("makeProviderSummaries skips all LLM calls when every provider matches cach
         providerId: group.providerId,
         providerName: group.providerName,
         dateRange: "2025-01-05 to 2025-02-01",
-        providerSummary: `v2 ${group.providerName}`,
+        providerSummary: `Updated clinical summary for ${group.providerName} covering follow-up visit.`,
         keyRecordIds: [],
       };
     },
@@ -232,12 +233,74 @@ test("makeProviderSummaries skips all LLM calls when every provider matches cach
   assert.equal(
     thirdRun.providerSummaries.find((p) => p.providerId === chiroProvider.id)
       ?.providerSummary,
-    "v1 Apex Chiropractic",
+    "Initial clinical summary for Apex Chiropractic covering evaluation and plan.",
   );
   assert.equal(
     thirdRun.providerSummaries.find((p) => p.providerId === orthoProvider.id)
       ?.providerSummary,
-    "v2 Dr. Ortho",
+    "Updated clinical summary for Dr. Ortho covering follow-up visit.",
+  );
+});
+
+test("isDegenerateSummaryText rejects placeholder stubs and makeProviderSummaries refuses to reuse cached 'dummy' summaries", async () => {
+  assert.equal(isDegenerateSummaryText("dummy"), true);
+  assert.equal(isDegenerateSummaryText("  N/A  "), true);
+  assert.equal(isDegenerateSummaryText("placeholder"), true);
+  assert.equal(isDegenerateSummaryText(""), true);
+  assert.equal(
+    isDegenerateSummaryText(
+      "Patient evaluated on 2025-01-05 for lumbar strain with mild tenderness and conservative plan.",
+    ),
+    false,
+  );
+
+  const artifacts = [
+    artifact(1, chiroProvider, "2025-01-01"),
+    artifact(2, orthoProvider, "2025-01-05"),
+  ];
+  const [chiroGroup, orthoGroup] =
+    groupDocumentExtractionArtifactsByProvider(artifacts);
+
+  const called = [];
+  const result = await makeProviderSummaries(artifacts, {
+    existingSummaries: [
+      {
+        providerId: chiroProvider.id,
+        providerName: chiroProvider.name,
+        dateRange: "2025-01-01",
+        providerSummary: "dummy",
+        keyRecordIds: [],
+        sourceHash: computeProviderSummarySourceHash(chiroGroup),
+      },
+      {
+        providerId: orthoProvider.id,
+        providerName: orthoProvider.name,
+        dateRange: "2025-01-05",
+        providerSummary:
+          "Orthopedic consultation on 2025-01-05 for lumbar strain; conservative care recommended.",
+        keyRecordIds: [],
+        sourceHash: computeProviderSummarySourceHash(orthoGroup),
+      },
+    ],
+    summarizeProvider: async (group) => {
+      called.push(group.providerId);
+      return {
+        providerId: group.providerId,
+        providerName: group.providerName,
+        dateRange: "2025-01-01",
+        providerSummary:
+          "Chiropractic evaluation on 2025-01-01 for low back pain with manual adjustments initiated.",
+        keyRecordIds: [],
+      };
+    },
+  });
+
+  // Degenerate cached 'dummy' summary for Apex Chiropractic must be regenerated,
+  // while valid cached Dr. Ortho summary is still reused.
+  assert.deepEqual(called, [chiroProvider.id]);
+  assert.match(
+    result.providerSummaries[0].providerSummary,
+    /Chiropractic evaluation/,
   );
 });
 
@@ -273,6 +336,28 @@ test("formatAggregateSummaryError reports exact stage, provider, saved count, an
   );
   assert.equal(formatted2B.details.stage, "provider_summaries");
   assert.equal(formatted2B.details.completedProviders, 3);
+
+  const degenerateError = new ProviderSummaryBatchError({
+    providerId: chiroProvider.id,
+    providerName: "Apex Chiropractic",
+    recordCount: 12,
+    completedCount: 2,
+    cachedCount: 0,
+    totalCount: 6,
+    cause: new Error(
+      'gemini (gemini-4-neon) returned a degenerate provider summary ("dummy")',
+    ),
+  });
+  const formattedDegenerate = formatAggregateSummaryError(degenerateError, {
+    stage: "provider_summaries",
+    completedProviders: 0,
+    totalProviders: 0,
+  });
+  assert.equal(formattedDegenerate.statusCode, 500);
+  assert.match(
+    formattedDegenerate.error,
+    /Failed during provider summary for Apex Chiropractic \(12 records\): gemini \(gemini-4-neon\) returned a degenerate provider summary \("dummy"\) — 2\/6 providers saved/,
+  );
 
   const formatted2A = formatAggregateSummaryError(
     Object.assign(new Error("429 Too Many Requests"), { status: 429 }),

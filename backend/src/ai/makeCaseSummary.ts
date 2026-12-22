@@ -6,7 +6,11 @@ import {
   buildSynthesisUserPrompt,
   caseSummarySystemPrompt,
 } from "./clinicalSummaryPrompt.js";
-import { buildCompressedCaseSummaryInput } from "./conservativeCareRollup.js";
+import {
+  buildCompressedCaseSummaryInput,
+  type ConservativeCareRollup,
+} from "./conservativeCareRollup.js";
+import { isDegenerateSummaryText } from "./makeProviderSummary.js";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 import {
   caseClinicalSummarySchema,
@@ -42,8 +46,10 @@ const getCaseSummaryProvider = (): CaseSummaryProvider => {
 
 const generateWithGemini = async (
   prompt: string,
+  meta: { recordCount: number; rollupCount: number },
 ): Promise<GeneratedResponse> => {
   const model = process.env.CASE_SUMMARY_GEMINI_MODEL ?? getGeminiModelName();
+  const thinkingConfig = getGeminiThinkingConfig("CASE_SUMMARY_GEMINI");
   const responseJsonSchema = toResponseJsonSchema(caseClinicalSummarySchema);
   const response = await getGeminiClient().models.generateContent({
     model,
@@ -52,9 +58,20 @@ const generateWithGemini = async (
       systemInstruction: caseSummarySystemPrompt,
       responseMimeType: "application/json",
       responseJsonSchema,
-      thinkingConfig: getGeminiThinkingConfig("CASE_SUMMARY_GEMINI"),
+      thinkingConfig,
     },
   });
+
+  const finishReason = response.candidates?.[0]?.finishReason;
+  console.log(
+    `Gemini case summary: records=${meta.recordCount}, rollups=${meta.rollupCount}, model=${model}, thinking=${thinkingConfig?.thinkingLevel ?? "default"}, finishReason=${finishReason ?? "unknown"}, trafficType=${response.usageMetadata?.trafficType ?? "unknown"}, tokens=${response.usageMetadata?.totalTokenCount ?? "unknown"}, chars=${response.text?.length ?? 0}`,
+  );
+
+  if (finishReason && finishReason !== "STOP") {
+    throw new Error(
+      `Gemini case summary terminated abnormally (finishReason=${finishReason})`,
+    );
+  }
 
   if (!response.text) {
     throw new Error("Gemini returned an empty case summary response");
@@ -119,7 +136,7 @@ export const makeCaseSummary = async (
   const prompt = buildSynthesisUserPrompt(
     records,
     caseBaseData,
-    conservativeCareRollups,
+    conservativeCareRollups as ConservativeCareRollup[],
   );
 
   const response =
@@ -133,7 +150,10 @@ export const makeCaseSummary = async (
         })
       : provider === "openai"
         ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt);
+        : await generateWithGemini(prompt, {
+            recordCount: records.length,
+            rollupCount: conservativeCareRollups.length,
+          });
 
   let parsedJson: unknown;
 
@@ -145,6 +165,15 @@ export const makeCaseSummary = async (
 
   try {
     const payload = caseClinicalSummarySchema.parse(parsedJson);
+    if (isDegenerateSummaryText(payload.caseWideSummary)) {
+      const preview = payload.caseWideSummary.trim().slice(0, 40);
+      console.error(
+        `${provider} (${response.model}) returned degenerate case summary: ${JSON.stringify(preview)}`,
+      );
+      throw new Error(
+        `${provider} (${response.model}) returned a degenerate case summary (${JSON.stringify(preview)})`,
+      );
+    }
 
     return storedCaseClinicalSummarySchema.parse({
       ...payload,

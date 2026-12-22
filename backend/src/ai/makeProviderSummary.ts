@@ -22,7 +22,47 @@ import {
 } from "@azime/contracts";
 
 type GeneratedResponse = {
+  model: string;
   text: string;
+};
+
+const MIN_CLINICAL_SUMMARY_LENGTH = 20;
+const MIN_CLINICAL_SUMMARY_WORDS = 3;
+const DEGENERATE_PLACEHOLDER_PATTERNS = new Set([
+  "dummy",
+  "placeholder",
+  "todo",
+  "tbd",
+  "n/a",
+  "na",
+  "none",
+  "null",
+  "undefined",
+  "string",
+  "text",
+  "summary",
+  "test",
+  "sample",
+  "example",
+]);
+
+export const isDegenerateSummaryText = (text: string): boolean => {
+  const trimmed = text.trim();
+  if (trimmed.length < MIN_CLINICAL_SUMMARY_LENGTH) {
+    return true;
+  }
+
+  const normalized = trimmed.toLowerCase().replace(/^[^a-z0-9/]+|[^a-z0-9/]+$/g, "");
+  if (DEGENERATE_PLACEHOLDER_PATTERNS.has(normalized)) {
+    return true;
+  }
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < MIN_CLINICAL_SUMMARY_WORDS) {
+    return true;
+  }
+
+  return false;
 };
 
 const toResponseJsonSchema = (schema: z.ZodType) =>
@@ -38,11 +78,13 @@ const getProviderSummaryProvider = (): ProviderSummaryProvider => {
 
 const generateWithGemini = async (
   prompt: string,
+  input: ProviderSummaryInput,
 ): Promise<GeneratedResponse> => {
   const model =
     process.env.PROVIDER_SUMMARY_GEMINI_MODEL ??
     process.env.CASE_SUMMARY_GEMINI_MODEL ??
     getGeminiModelName();
+  const thinkingConfig = getGeminiThinkingConfig("PROVIDER_SUMMARY_GEMINI");
   const response = await getGeminiClient().models.generateContent({
     model,
     contents: [prompt],
@@ -50,15 +92,26 @@ const generateWithGemini = async (
       systemInstruction: providerSummarySystemPrompt,
       responseMimeType: "application/json",
       responseJsonSchema: toResponseJsonSchema(providerSummaryResponseSchema),
-      thinkingConfig: getGeminiThinkingConfig("PROVIDER_SUMMARY_GEMINI"),
+      thinkingConfig,
     },
   });
+
+  const finishReason = response.candidates?.[0]?.finishReason;
+  console.log(
+    `Gemini provider summary: provider="${input.providerName}", records=${input.records.length}, model=${model}, thinking=${thinkingConfig?.thinkingLevel ?? "default"}, finishReason=${finishReason ?? "unknown"}, trafficType=${response.usageMetadata?.trafficType ?? "unknown"}, tokens=${response.usageMetadata?.totalTokenCount ?? "unknown"}, chars=${response.text?.length ?? 0}`,
+  );
+
+  if (finishReason && finishReason !== "STOP") {
+    throw new Error(
+      `Gemini provider summary terminated abnormally (finishReason=${finishReason})`,
+    );
+  }
 
   if (!response.text) {
     throw new Error("Gemini returned an empty provider summary response");
   }
 
-  return { text: response.text };
+  return { model, text: response.text };
 };
 
 const generateWithOpenAI = async (
@@ -101,7 +154,7 @@ const generateWithOpenAI = async (
     throw new Error("OpenAI returned an empty provider summary response");
   }
 
-  return { text: response.output_text };
+  return { model, text: response.output_text };
 };
 
 export const makeProviderSummary = async (
@@ -122,7 +175,7 @@ export const makeProviderSummary = async (
         })
       : provider === "openai"
         ? await generateWithOpenAI(prompt)
-        : await generateWithGemini(prompt);
+        : await generateWithGemini(prompt, input);
 
   let parsedJson: unknown;
 
@@ -134,6 +187,16 @@ export const makeProviderSummary = async (
 
   try {
     const payload = providerSummaryResponseSchema.parse(parsedJson);
+    if (isDegenerateSummaryText(payload.providerSummary)) {
+      const preview = payload.providerSummary.trim().slice(0, 40);
+      console.error(
+        `${provider} (${response.model}) returned degenerate provider summary for "${input.providerName}": ${JSON.stringify(preview)}`,
+      );
+      throw new Error(
+        `${provider} (${response.model}) returned a degenerate provider summary (${JSON.stringify(preview)})`,
+      );
+    }
+
     const isHighVolumeConservativeCare =
       isConservativeCareDiscipline(input.providerDiscipline) &&
       input.records.length > HIGH_VOLUME_CONSERVATIVE_CARE_THRESHOLD;
