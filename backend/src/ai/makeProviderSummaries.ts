@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import type { DocumentExtractionArtifacts } from "../queries/caseArtifactQueries.js";
 import { makeProviderSummary } from "./makeProviderSummary.js";
-import type { ProviderSummaryInput } from "./providerSummaryPrompt.js";
+import {
+  providerSummarySystemPrompt,
+  type ProviderSummaryInput,
+} from "./providerSummaryPrompt.js";
 import {
   storedProviderSummariesSchema,
   storedProviderSummaryItemSchema,
@@ -9,7 +12,7 @@ import {
   type StoredProviderSummaries,
 } from "@azime/contracts";
 
-const PROVIDER_SUMMARY_CACHE_VERSION = "provider-summary-v1";
+const PROVIDER_SUMMARY_CACHE_VERSION = "provider-summary-v2";
 const DEFAULT_PROVIDER_SUMMARY_CONCURRENCY = 2;
 
 const getConcurrency = () => {
@@ -47,6 +50,7 @@ export const computeProviderSummarySourceHash = (
 ): string => {
   const payload = canonicalizeJson({
     version: PROVIDER_SUMMARY_CACHE_VERSION,
+    systemPrompt: providerSummarySystemPrompt,
     providerId: input.providerId,
     providerName: input.providerName,
     providerDiscipline: input.providerDiscipline,
