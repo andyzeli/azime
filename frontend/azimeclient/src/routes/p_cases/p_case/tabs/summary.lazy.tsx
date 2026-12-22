@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createLazyRoute } from "@tanstack/react-router";
 import {
   useMutation,
@@ -522,47 +523,47 @@ function ProviderRow({
       )
     ),
   ];
-  const preview = (
-    provider.providerSummary
-      .split(/\n\s*\n/)
-      .find(
-        (paragraph) => paragraph.trim() && !paragraph.trim().startsWith("#")
-      ) ?? provider.providerSummary
-  ).replace(/\*\*/g, "");
+  const [open, setOpen] = useState(false);
 
   return (
-    <details className="group border-t border-slate-100">
-      <summary className="grid cursor-pointer list-none grid-cols-[210px_1fr] gap-3.5 px-3.5 py-3 [&::-webkit-details-marker]:hidden">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <ChevronRight className="size-3.5 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
-            <b>{provider.providerName}</b>
-          </div>
-          <div className="text-[11px] text-slate-500">
-            {[
-              specialties.join(" / "),
-              `${providerRecords.length} record${providerRecords.length === 1 ? "" : "s"}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            <br />
-            {provider.dateRange}
-          </div>
+    <div className="grid grid-cols-[210px_1fr] items-start gap-3.5 border-t border-slate-100 px-3.5 py-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="text-left"
+      >
+        <div className="flex items-center gap-1.5">
+          <ChevronRight
+            className={cn(
+              "size-3.5 shrink-0 text-slate-400 transition-transform",
+              open && "rotate-90"
+            )}
+          />
+          <b>{provider.providerName}</b>
         </div>
-        <p className="line-clamp-2 text-[12.5px] leading-relaxed text-slate-800 group-open:hidden">
-          {preview}
-        </p>
-        <span className="hidden text-[11px] text-slate-500 group-open:block">
-          Collapse summary
-        </span>
-      </summary>
-      <div className="grid grid-cols-[210px_1fr] gap-3.5 px-3.5 pb-3">
-        <span />
-        <div className="space-y-2 text-[12.5px] leading-relaxed text-slate-800 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-          <ReactMarkdown>{provider.providerSummary}</ReactMarkdown>
+        <div className="text-[11px] text-slate-500">
+          {[
+            specialties.join(" / "),
+            `${providerRecords.length} record${providerRecords.length === 1 ? "" : "s"}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          <br />
+          {provider.dateRange}
         </div>
+      </button>
+      {/* Only the collapsed text is clickable, so expanded text can be selected. */}
+      <div
+        onClick={open ? undefined : () => setOpen(true)}
+        className={cn(
+          "text-[12.5px] leading-relaxed text-slate-800 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5",
+          open ? "space-y-2" : "line-clamp-3 cursor-pointer"
+        )}
+      >
+        <ReactMarkdown>{provider.providerSummary}</ReactMarkdown>
       </div>
-    </details>
+    </div>
   );
 }
 
