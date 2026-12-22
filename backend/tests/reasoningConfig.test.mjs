@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  defaultExtractionModelPreset,
   defaultExtractionTier,
+  extractionModelOptions,
   summarizeRecordRequestSchema,
 } from "@azime/contracts";
 import {
@@ -51,18 +53,40 @@ test("optional reasoning settings preserve defaults and validate explicit choice
   }
 });
 
-test("extraction tier defaults to fast for chiropractic and therapy notes, standard otherwise", () => {
+test("extraction model presets default by record type and validate request payloads", () => {
+  assert.equal(
+    defaultExtractionModelPreset({
+      documentType: "encounter",
+      provider: { discipline: "chiropractic" },
+    }),
+    "gemini-3.8-flash:low",
+  );
+  assert.equal(
+    defaultExtractionModelPreset({
+      documentType: "therapy_note",
+      provider: { discipline: "physical_therapy" },
+    }),
+    "gemini-3.8-flash:low",
+  );
+  assert.equal(
+    defaultExtractionModelPreset({
+      documentType: "encounter",
+      provider: { discipline: "orthopedics" },
+    }),
+    "gemini-3.8-flash:high",
+  );
+  assert.equal(
+    defaultExtractionModelPreset({
+      documentType: "imaging_report",
+      provider: null,
+    }),
+    "gemini-3.8-flash:high",
+  );
+
   assert.equal(
     defaultExtractionTier({
       documentType: "encounter",
       provider: { discipline: "chiropractic" },
-    }),
-    "fast",
-  );
-  assert.equal(
-    defaultExtractionTier({
-      documentType: "therapy_note",
-      provider: { discipline: "physical_therapy" },
     }),
     "fast",
   );
@@ -73,25 +97,26 @@ test("extraction tier defaults to fast for chiropractic and therapy notes, stand
     }),
     "standard",
   );
-  assert.equal(
-    defaultExtractionTier({
-      documentType: "imaging_report",
-      provider: null,
-    }),
-    "standard",
-  );
 
   assert.deepEqual(summarizeRecordRequestSchema.parse({}), {});
+  assert.deepEqual(
+    summarizeRecordRequestSchema.parse({ preset: "gemini-helium:high" }),
+    { preset: "gemini-helium:high" },
+  );
   assert.deepEqual(summarizeRecordRequestSchema.parse({ tier: "fast" }), {
     tier: "fast",
   });
+  assert.equal(
+    summarizeRecordRequestSchema.safeParse({ preset: "gpt-6:high" }).success,
+    false,
+  );
   assert.equal(
     summarizeRecordRequestSchema.safeParse({ tier: "turbo" }).success,
     false,
   );
 });
 
-test("extraction Gemini config resolves standard and fast tiers with safe fallbacks", (t) => {
+test("extraction Gemini config resolves explicit presets and legacy tier fallbacks", (t) => {
   const keys = [
     "GEMINI_MODEL",
     "GEMINI_THINKING_LEVEL",
@@ -109,22 +134,29 @@ test("extraction Gemini config resolves standard and fast tiers with safe fallba
   );
   keys.forEach((key) => delete process.env[key]);
 
+  for (const option of extractionModelOptions) {
+    assert.deepEqual(getGeminiExtractionConfig({ preset: option.id }), {
+      model: option.model,
+      thinkingConfig: { thinkingLevel: option.thinkingLevel.toUpperCase() },
+    });
+  }
+
   process.env.GEMINI_MODEL = "gemini-4-neon";
   process.env.GEMINI_THINKING_LEVEL = "high";
 
-  assert.deepEqual(getGeminiExtractionConfig("standard"), {
+  assert.deepEqual(getGeminiExtractionConfig({ tier: "standard" }), {
     model: "gemini-4-neon",
     thinkingConfig: { thinkingLevel: "HIGH" },
   });
-  assert.deepEqual(getGeminiExtractionConfig("fast"), {
+  assert.deepEqual(getGeminiExtractionConfig({ tier: "fast" }), {
     model: "gemini-4-neon",
     thinkingConfig: { thinkingLevel: "LOW" },
   });
 
   process.env.GEMINI_FAST_MODEL = "gemini-3.8-flash";
-  process.env.GEMINI_FAST_THINKING_LEVEL = "minimal";
-  assert.deepEqual(getGeminiExtractionConfig("fast"), {
+  process.env.GEMINI_FAST_THINKING_LEVEL = "low";
+  assert.deepEqual(getGeminiExtractionConfig({ tier: "fast" }), {
     model: "gemini-3.8-flash",
-    thinkingConfig: { thinkingLevel: "MINIMAL" },
+    thinkingConfig: { thinkingLevel: "LOW" },
   });
 });

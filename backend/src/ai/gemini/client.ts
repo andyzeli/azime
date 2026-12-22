@@ -1,5 +1,9 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import type { ExtractionTier } from "@azime/contracts";
+import {
+  getExtractionModelOption,
+  type ExtractionModelPreset,
+  type ExtractionTier,
+} from "@azime/contracts";
 import { getGeminiThinkingConfig } from "../reasoningConfig.js";
 
 const getProjectId = () => process.env.GCP_PROJECT_ID;
@@ -9,8 +13,29 @@ const getLocation = () => process.env.GCP_LOCATION ?? "global";
 export const getGeminiModelName = () =>
   process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 
-export const getGeminiExtractionConfig = (tier: ExtractionTier) => {
-  if (tier === "fast") {
+const thinkingLevelMap = {
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+} as const;
+
+export const getGeminiExtractionConfig = (
+  selection: {
+    preset?: ExtractionModelPreset;
+    tier?: ExtractionTier;
+  } = {},
+) => {
+  if (selection.preset) {
+    const option = getExtractionModelOption(selection.preset);
+    return {
+      model: option.model,
+      thinkingConfig: {
+        thinkingLevel: thinkingLevelMap[option.thinkingLevel],
+      },
+    };
+  }
+
+  if (selection.tier === "fast") {
     return {
       model: process.env.GEMINI_FAST_MODEL?.trim() || getGeminiModelName(),
       thinkingConfig: getGeminiThinkingConfig("GEMINI_FAST") ?? {

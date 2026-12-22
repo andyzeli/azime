@@ -5,6 +5,7 @@ import { getGcsFileUri } from "../../storage/googleCloudStorage.js";
 import { getGeminiClient, getGeminiExtractionConfig } from "./client.js";
 import type {
   DocumentType,
+  ExtractionModelPreset,
   ExtractionTier,
   ProviderDiscipline,
   StoredExtraction,
@@ -21,6 +22,7 @@ import { ZodError, z } from "zod";
 export const summarizeRecord = async <T extends DocumentType>(
   record: Records & { documentType: T },
   options: {
+    preset?: ExtractionModelPreset;
     tier?: ExtractionTier;
     providerDiscipline?: ProviderDiscipline | null;
   } = {},
@@ -67,8 +69,10 @@ export const summarizeRecord = async <T extends DocumentType>(
   const storedSchema = createStoredSchema(config.schema, record.documentType);
 
   const respJsonSchema = toGeminiResponseSchema(config.schema);
-  const tier = options.tier ?? "standard";
-  const { model, thinkingConfig } = getGeminiExtractionConfig(tier);
+  const { model, thinkingConfig } = getGeminiExtractionConfig({
+    preset: options.preset,
+    tier: options.tier,
+  });
 
   const response = await client.models.generateContent({
     model,
@@ -91,7 +95,7 @@ export const summarizeRecord = async <T extends DocumentType>(
 
   // ON_DEMAND_PRIORITY = served at priority; ON_DEMAND = downgraded to standard.
   console.log(
-    `Gemini extraction: record ${record.id}, tier=${tier}, model=${model}, ${response.usageMetadata?.trafficType}, ${response.usageMetadata?.totalTokenCount} tokens`,
+    `Gemini extraction: record ${record.id}, preset=${options.preset ?? options.tier ?? "default"}, model=${model}, thinking=${thinkingConfig?.thinkingLevel ?? "default"}, ${response.usageMetadata?.trafficType}, ${response.usageMetadata?.totalTokenCount} tokens`,
   );
 
   if (!response.text) {

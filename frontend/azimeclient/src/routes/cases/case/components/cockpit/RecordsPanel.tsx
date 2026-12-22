@@ -5,7 +5,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { defaultExtractionTier, type ExtractionTier } from "@azime/contracts";
+import {
+  defaultExtractionModelPreset,
+  extractionModelOptions,
+  type ExtractionModelPreset,
+} from "@azime/contracts";
 import {
   Collapsible,
   CollapsibleContent,
@@ -93,8 +97,8 @@ const getSummaryStatusClassName = (status: string | null | undefined) => {
 
 export default function RecordsPanel({ caseId }: { caseId: string }) {
   const [openingRecordId, setOpeningRecordId] = useState<number | null>(null);
-  const [tierOverrides, setTierOverrides] = useState<
-    Record<number, ExtractionTier>
+  const [presetOverrides, setPresetOverrides] = useState<
+    Record<number, ExtractionModelPreset>
   >({});
   const queryClient = useQueryClient();
   const recordsQuery = useQuery(recordsQueryOptions(caseId));
@@ -190,8 +194,8 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
       ) : (
         <div className="space-y-3">
           {records.map((record) => {
-            const tier =
-              tierOverrides[record.id] ?? defaultExtractionTier(record);
+            const preset =
+              presetOverrides[record.id] ?? defaultExtractionModelPreset(record);
             const isSummarizing = summarizing.includes(record.id);
             return (
               <Collapsible key={record.id}>
@@ -217,32 +221,31 @@ export default function RecordsPanel({ caseId }: { caseId: string }) {
                         <>
                           <div className="inline-flex items-center gap-1.5">
                             <select
-                              aria-label="Extraction model tier"
-                              title={
-                                tier === "fast"
-                                  ? "Fast tier (lighter model / low thinking)"
-                                  : "Standard tier (full model)"
-                              }
-                              value={tier}
+                              aria-label="Extraction model"
+                              title="Gemini model and thinking level for extraction"
+                              value={preset}
                               disabled={isSummarizing}
                               onChange={(event) =>
-                                setTierOverrides((current) => ({
+                                setPresetOverrides((current) => ({
                                   ...current,
                                   [record.id]: event.target
-                                    .value as ExtractionTier,
+                                    .value as ExtractionModelPreset,
                                 }))
                               }
                               className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700 disabled:opacity-50"
                             >
-                              <option value="standard">Standard</option>
-                              <option value="fast">Fast</option>
+                              {extractionModelOptions.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                  {option.label}
+                                </option>
+                              ))}
                             </select>
                             <button
                               type="button"
                               onClick={() =>
                                 summarizeMutation.mutate({
                                   recordId: record.id,
-                                  tier,
+                                  preset,
                                 })
                               }
                               disabled={isSummarizing}

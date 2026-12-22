@@ -123,11 +123,95 @@ export const completeRecordUploadSchema = z.discriminatedUnion("documentType", [
 
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
+export const extractionModelOptions = [
+  {
+    id: "gemini-3.8-flash:high",
+    label: "3.8 Flash (High)",
+    model: "gemini-3.8-flash",
+    thinkingLevel: "high",
+  },
+  {
+    id: "gemini-3.8-flash:low",
+    label: "3.8 Flash (Low)",
+    model: "gemini-3.8-flash",
+    thinkingLevel: "low",
+  },
+  {
+    id: "gemini-helium:high",
+    label: "Helium (High)",
+    model: "gemini-helium",
+    thinkingLevel: "high",
+  },
+  {
+    id: "gemini-helium:low",
+    label: "Helium (Low)",
+    model: "gemini-helium",
+    thinkingLevel: "low",
+  },
+  {
+    id: "gemini-4-neon:high",
+    label: "4 Neon (High)",
+    model: "gemini-4-neon",
+    thinkingLevel: "high",
+  },
+  {
+    id: "gemini-4-neon:low",
+    label: "4 Neon (Low)",
+    model: "gemini-4-neon",
+    thinkingLevel: "low",
+  },
+  {
+    id: "gemini-4-hydrogen:high",
+    label: "4 Hydrogen (High)",
+    model: "gemini-4-hydrogen",
+    thinkingLevel: "high",
+  },
+  {
+    id: "gemini-4-carbon:high",
+    label: "4 Carbon (High)",
+    model: "gemini-4-carbon",
+    thinkingLevel: "high",
+  },
+  {
+    id: "gemini-4-argon:high",
+    label: "4 Argon (High)",
+    model: "gemini-4-argon",
+    thinkingLevel: "high",
+  },
+] as const;
+
+const extractionModelPresetIds = extractionModelOptions.map(
+  ({ id }) => id,
+) as [
+  (typeof extractionModelOptions)[number]["id"],
+  ...(typeof extractionModelOptions)[number]["id"][],
+];
+
+export const extractionModelPresetSchema = z.enum(extractionModelPresetIds);
+export type ExtractionModelPreset = z.infer<typeof extractionModelPresetSchema>;
+export type ExtractionModelOption = (typeof extractionModelOptions)[number];
+
+const extractionModelOptionById = new Map<
+  ExtractionModelPreset,
+  ExtractionModelOption
+>(extractionModelOptions.map((option) => [option.id, option]));
+
+export const getExtractionModelOption = (
+  preset: ExtractionModelPreset,
+): ExtractionModelOption => {
+  const option = extractionModelOptionById.get(preset);
+  if (!option) {
+    throw new Error(`Unknown extraction model preset: ${preset}`);
+  }
+  return option;
+};
+
 export const extractionTierSchema = z.enum(["standard", "fast"]);
 export type ExtractionTier = z.infer<typeof extractionTierSchema>;
 
 export const summarizeRecordRequestSchema = z
   .object({
+    preset: extractionModelPresetSchema.optional(),
     tier: extractionTierSchema.optional(),
   })
   .strict();
@@ -135,8 +219,17 @@ export type SummarizeRecordRequest = z.infer<
   typeof summarizeRecordRequestSchema
 >;
 
-// High-volume repetitive conservative-care records default to the lighter extraction tier;
-// staff can still switch any individual record to standard before running or re-running.
+// High-volume repetitive conservative-care records default to 3.8 Flash (Low);
+// all other records default to 3.8 Flash (High), and staff can pick any Gemini preset per record.
+export const defaultExtractionModelPreset = (record: {
+  documentType: DocumentType;
+  provider?: { discipline: ProviderDiscipline } | null;
+}): ExtractionModelPreset =>
+  record.provider?.discipline === "chiropractic" ||
+  record.documentType === "therapy_note"
+    ? "gemini-3.8-flash:low"
+    : "gemini-3.8-flash:high";
+
 export const defaultExtractionTier = (record: {
   documentType: DocumentType;
   provider?: { discipline: ProviderDiscipline } | null;
