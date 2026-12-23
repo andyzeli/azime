@@ -64,6 +64,7 @@ export async function getRecordReviewReportInput(patientCase: {
   if (!patientCase.injuries.length)
     blockers.push({ region: null, message: "Add the injuries to the case.", tab: "summary" });
 
+  const savedCollateral = opinions?.opinions.collateralContext?.trim() || null;
   const regions = [];
   for (const region of patientCase.regions) {
     const block = (message: string) => blockers.push({ region, message, tab: "mmi" });
@@ -95,6 +96,8 @@ export async function getRecordReviewReportInput(patientCase: {
       caseSummary?.id !== basedOn.caseSummaryId && "case summary",
       JSON.stringify(input.caseContext.injuries) !== JSON.stringify(patientCase.injuries) &&
         "injuries",
+      (input.collateralContext ?? null) !== savedCollateral &&
+        "deposition / collateral context",
     ].filter(Boolean);
     if (changed.length) {
       block(`The ${changed.join(", ")} changed since the record review analysis ran. Re-run it.`);
@@ -164,8 +167,8 @@ export async function getRecordReviewReportInput(patientCase: {
     ).map((t) => [t.id, t.category]),
   );
 
-  // Every region's analysis matches the current case summary and injuries, so any one
-  // supplies the case-level material.
+  // Every region's analysis matches the current case summary, injuries, and collateral
+  // context, so any one supplies the case-level material.
   const shared = regions[0]!.input;
   const input = recordReviewReportInputSchema.parse({
     schemaVersion: "rr-report-v1",
@@ -205,6 +208,7 @@ export async function getRecordReviewReportInput(patientCase: {
           : [{ label: r.label(d.canonicalDx), status: d.status, reason: d.reason }],
       ),
     })),
+    collateral_context: shared.collateralContext ?? null,
     discussion: {
       regions: regions.map((r): RegionDiscussion => {
         const analysis = r.stored.analysis!;

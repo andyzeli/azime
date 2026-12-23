@@ -46,7 +46,11 @@ export function useWorkOpinion(caseId: string, saved: CaseOpinionsResponse | nul
   const mutation = useMutation({
     mutationFn: (work: WorkOpinion | undefined) =>
       saveCaseOpinions(caseId, {
-        opinions: { regions: saved?.opinions.regions ?? {}, work },
+        opinions: {
+          ...saved?.opinions,
+          regions: saved?.opinions.regions ?? {},
+          work,
+        },
         expectedRevision: saved?.revision ?? 0,
       }),
     onSuccess: (response) =>
@@ -55,4 +59,32 @@ export function useWorkOpinion(caseId: string, saved: CaseOpinionsResponse | nul
       queryClient.invalidateQueries({ queryKey: caseOpinionsQueryOptions(caseId).queryKey }),
   });
   return { work: saved?.opinions.work, save: mutation.mutate, failed: mutation.isError };
+}
+
+// Case-wide deposition testimony or other non-medical collateral context (record reviews).
+export function useCollateralContext(caseId: string, saved: CaseOpinionsResponse | null) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (collateralContext: string | null) =>
+      saveCaseOpinions(caseId, {
+        opinions: {
+          ...saved?.opinions,
+          regions: saved?.opinions.regions ?? {},
+          collateralContext: collateralContext?.trim() || null,
+        },
+        expectedRevision: saved?.revision ?? 0,
+      }),
+    onSuccess: (response) =>
+      queryClient.setQueryData(caseOpinionsQueryOptions(caseId).queryKey, response),
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: caseOpinionsQueryOptions(caseId).queryKey }),
+  });
+  return {
+    collateralContext: saved?.opinions.collateralContext ?? null,
+    save: mutation.mutate,
+    saving: mutation.isPending,
+    savedOk: mutation.isSuccess,
+    failed: mutation.isError,
+    reset: mutation.reset,
+  };
 }

@@ -61,11 +61,13 @@ export function RecordReviewRegion({
   region,
   injuries,
   opinions: saved,
+  hasUnsavedCollateral = false,
 }: {
   caseId: string;
   region: Region;
   injuries: CaseInjury[];
   opinions: CaseOpinionsResponse | null;
+  hasUnsavedCollateral?: boolean;
 }) {
   const queryClient = useQueryClient();
   const options = recordReviewAnalysisQueryOptions(caseId, region);
@@ -75,11 +77,15 @@ export function RecordReviewRegion({
   // Unsent edits; null shows the context the last run used.
   const [contextDraft, setContextDraft] = useState<string | null>(null);
   const context = contextDraft ?? input?.physicianContext ?? "";
+  const savedCollateral = saved?.opinions.collateralContext?.trim() || null;
 
   const changed = [
     ...usePostExamChanges(caseId, region, stored?.inputSnapshot.basedOn),
     ...(input && JSON.stringify(input.caseContext.injuries) !== JSON.stringify(injuries)
       ? ["injuries"]
+      : []),
+    ...(input && (input.collateralContext ?? null) !== savedCollateral
+      ? ["deposition / collateral context"]
       : []),
     ...(input && (context.trim() || null) !== input.physicianContext ? ["your context"] : []),
   ];
@@ -122,18 +128,21 @@ export function RecordReviewRegion({
       <div className="grid gap-2 border-b border-slate-200 px-4 py-3">
         <label className="grid gap-1">
           <span className="text-[11px] font-semibold text-slate-500">
-            Your context for the analysis (optional): anything pertinent the records lack
+            Your context for this region (optional): anything pertinent the records lack
           </span>
           <textarea
             value={context}
             onChange={(e) => setContextDraft(e.target.value)}
             rows={2}
-            maxLength={5000}
-            className="rounded-md border border-slate-300 px-2.5 py-1.5 text-[12.5px] focus:border-blue-500 focus:outline-none"
+            className="resize-y rounded-md border border-slate-300 px-2.5 py-1.5 text-[12.5px] focus:border-blue-500 focus:outline-none"
           />
         </label>
         <div className="flex items-center gap-3">
-          {analysis && changed.length && !run.isPending ? (
+          {hasUnsavedCollateral && !run.isPending ? (
+            <span className="text-[12px] font-semibold text-amber-700">
+              Save deposition &amp; collateral context above before running.
+            </span>
+          ) : analysis && changed.length && !run.isPending ? (
             <span className="text-[12px] font-semibold text-amber-700">
               Out of date: {changed.join(", ")} changed since it ran.
             </span>
@@ -146,7 +155,7 @@ export function RecordReviewRegion({
           <span className="flex-1" />
           <Btn
             variant="primary"
-            disabled={run.isPending || current}
+            disabled={run.isPending || current || hasUnsavedCollateral}
             onClick={() => run.mutate()}
           >
             {run.isPending

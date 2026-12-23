@@ -1060,6 +1060,13 @@ function RecordReviewBuilder({ input }: { input: RecordReviewReportInput }) {
       <RecordSections input={input} />
 
       <Section n={7} title="Discussion">
+        {input.collateral_context ? (
+          <div className="rounded-lg border border-slate-200 px-3 py-2.5">
+            <Sub title="Deposition & collateral context (case-wide)">
+              <p className="whitespace-pre-wrap">{input.collateral_context}</p>
+            </Sub>
+          </div>
+        ) : null}
         {discussion.regions.map((r) => (
           <div key={r.region} className="rounded-lg border border-slate-200 px-3 py-2.5">
             <div className="mb-1.5 text-[12.5px] font-semibold">

@@ -17,6 +17,7 @@ import {
 } from "../ai/refinedAnalysisInputSnapshot.js";
 import { MissingPrerequisiteError } from "../errors/missingPrerequisiteError.js";
 import { getCanonicalDiagnoses } from "./canonicalDiagnosesQueries.js";
+import { getCaseOpinions } from "./caseOpinionsQueries.js";
 import { getStoredCaseSummary } from "./caseSummaryQueries.js";
 import { getPastMedicalHistory } from "./pastMedicalHistory.js";
 import { getPhysicianSteering } from "./physicianSteeringQueries.js";
@@ -47,22 +48,31 @@ export async function getStoredRecordReviewAnalysis(
 }
 
 // Same gate and treatment scope as the post-exam snapshot; the visit is replaced by the
-// records' past medical history and the physician's context for this run.
+// records' past medical history, case-wide collateral context, and region-specific context.
 export async function createRecordReviewSnapshot(
   caseId: number,
   region: Region,
   physicianContext: string | null,
 ) {
-  const [patientCase, caseSummary, preExam, steering, diagnoses, canonical, pastMedicalHistory] =
-    await Promise.all([
-      db.query.PatientCase.findFirst({ where: eq(PatientCase.id, caseId) }),
-      getStoredCaseSummary(caseId),
-      getStoredPreExamAnalysis(caseId, region),
-      getPhysicianSteering(caseId, region),
-      getRegionDiagnosisList(caseId, region),
-      getCanonicalDiagnoses(region),
-      getPastMedicalHistory(caseId),
-    ]);
+  const [
+    patientCase,
+    caseSummary,
+    preExam,
+    steering,
+    diagnoses,
+    canonical,
+    pastMedicalHistory,
+    opinions,
+  ] = await Promise.all([
+    db.query.PatientCase.findFirst({ where: eq(PatientCase.id, caseId) }),
+    getStoredCaseSummary(caseId),
+    getStoredPreExamAnalysis(caseId, region),
+    getPhysicianSteering(caseId, region),
+    getRegionDiagnosisList(caseId, region),
+    getCanonicalDiagnoses(region),
+    getPastMedicalHistory(caseId),
+    getCaseOpinions(caseId),
+  ]);
   if (!patientCase) throw new MissingPrerequisiteError("Case not found");
   if (patientCase.track !== "record_review")
     throw new MissingPrerequisiteError("This case is an examination; run the post-exam analysis");
@@ -94,6 +104,7 @@ export async function createRecordReviewSnapshot(
         ladderCategories(preExam.inputSnapshot.ladder),
       ),
       pastMedicalHistory,
+      collateralContext: opinions?.opinions.collateralContext?.trim() || null,
       physicianContext: physicianContext?.trim() || null,
     },
     basedOn: {

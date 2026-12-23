@@ -13,7 +13,8 @@ INPUT DOMAIN ORIENTATION:
 - 'caseSummary' - the factual summary of the medical records: incident narrative, a dated status timeline (subjective, objective and functional status at each documented visit), a case-wide summary, and psychosocial factors.
 - 'reviewedTreatmentAnalysis' - each treatment's applicability per diagnosis and its exhaustion (one judgment per treatment, across its applicable diagnoses), as reviewed by the physician ('source: physician' marks the physician's own judgment; its rationale may be empty when the physician gave none), plus the evidence gaps and record inconsistencies the physician kept.
 - 'pastMedicalHistory' - past medical history as the encounter notes state it, with the record date and provider.
-- 'physicianContext' - the physician's own notes for this review, when given: context the records lack. Treat it as the physician's statement, not as a record.
+- 'collateralContext' - case-wide deposition testimony or other non-medical collateral information provided by the physician, when given. Treat it as sworn/collateral statements rather than objective medical records: attribute who stated what (and when), compare it against the contemporaneous medical records (noting consistencies and discrepancies relevant to this region), and do not treat self-reported testimony as objective clinical findings.
+- 'physicianContext' - the physician's own region-specific notes for this review, when given: context the records lack. Treat it as the physician's statement, not as a record; if it quotes or summarizes testimony, attribute that testimony rather than adopting it as objective clinical fact.
 
 Rules:
 * Place every finding in time relative to the injury dates: before the first injury, between injuries, or after the last. Records before an injury are the baseline for that injury.

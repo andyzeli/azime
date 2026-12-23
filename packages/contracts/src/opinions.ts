@@ -78,6 +78,8 @@ export type WorkOpinion = z.infer<typeof workOpinionSchema>;
 export const caseOpinionsSchema = z.object({
   regions: z.partialRecord(regionSchema, regionOpinionsSchema),
   work: workOpinionSchema.optional(),
+  // Case-wide deposition testimony or other non-medical collateral context (record reviews).
+  collateralContext: z.string().trim().nullable().optional(),
 });
 export type CaseOpinions = z.infer<typeof caseOpinionsSchema>;
 

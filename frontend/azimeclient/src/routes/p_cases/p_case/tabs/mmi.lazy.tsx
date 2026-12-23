@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createLazyRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -16,6 +17,7 @@ import {
   recordsQueryOptions,
 } from "../../../cases/queries";
 import { Causation } from "../components/Causation";
+import { CollateralContextCard } from "../components/CollateralContextCard";
 import { MmiDecision } from "../components/MmiDecision";
 import { RecordReviewRegion } from "../components/RecordReviewRegion";
 import { RemainingCare } from "../components/RemainingCare";
@@ -50,6 +52,7 @@ const postureTone: Record<Output["mmiPosture"]["direction"], string> = {
 
 function Tab() {
   const { caseId } = Route.useParams();
+  const [hasUnsavedCollateral, setHasUnsavedCollateral] = useState(false);
   const { data: patientCase } = useSuspenseQuery(caseQueryOptions(caseId));
   const { data: opinions } = useSuspenseQuery(caseOpinionsQueryOptions(caseId));
   const { data: records } = useQuery(recordsQueryOptions(caseId));
@@ -65,6 +68,11 @@ function Tab() {
   if (patientCase.track === "record_review")
     return (
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+        <CollateralContextCard
+          caseId={caseId}
+          saved={opinions}
+          onDirtyChange={setHasUnsavedCollateral}
+        />
         {patientCase.regions.map((region) => (
           <RecordReviewRegion
             key={region}
@@ -72,6 +80,7 @@ function Tab() {
             region={region}
             injuries={patientCase.injuries}
             opinions={opinions}
+            hasUnsavedCollateral={hasUnsavedCollateral}
           />
         ))}
       </main>

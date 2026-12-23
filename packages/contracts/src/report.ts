@@ -583,6 +583,7 @@ export const recordReviewReportInputSchema = z.object({
   imaging: reportBaseInputSchema.shape.imaging,
   workStatus: reportBaseInputSchema.shape.workStatus,
   diagnoses: reportBaseInputSchema.shape.diagnoses,
+  collateral_context: z.string().nullable().optional(),
   discussion: z.object({
     regions: z
       .array(

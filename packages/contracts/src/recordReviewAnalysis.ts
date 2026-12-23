@@ -7,14 +7,17 @@ import { trajectorySchema } from "./refinedAnalysis.js";
 // Record-review sibling of the post-exam analysis (pass 4): the same per-region course
 // analysis without an examination, plus the evidence on each injury's contribution.
 
-// Pass 4 input without the visit; past medical history and the physician's own context
-// stand in for what the exam would have added.
+// Pass 4 input without the visit; past medical history, case-wide collateral/deposition
+// context, and region-specific physician context stand in for what the exam would have added.
 export const recordReviewInputSchema = postExamInputSchema
   .omit({ visit: true })
   .extend({
     pastMedicalHistory: pastMedicalHistorySchema,
-    // Free text the physician adds for this run: anything pertinent the records lack.
-    physicianContext: z.string().trim().max(5000).nullable(),
+    // Case-wide deposition testimony or other non-medical collateral context (optional
+    // for backward compatibility with existing stored snapshots).
+    collateralContext: z.string().trim().nullable().optional().default(null),
+    // Free text the physician adds for this region's run: anything pertinent the records lack.
+    physicianContext: z.string().trim().nullable(),
   });
 export type RecordReviewInput = z.infer<typeof recordReviewInputSchema>;
 
